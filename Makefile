@@ -10,18 +10,20 @@ OBJ=src/interval_tree.o \
     src/incremental_hull.o \
     src/dynamic_hull.o
 
-CFLAGS   = -O2 -g -std=c11 -Wall -I. -fPIC
-CFLAGS  += -funroll-loops -ftree-vectorize -Wno-unused
+CFLAGS   = -O2 -g -std=c11 -Wall -Wextra -I. -fPIC
+CFLAGS  += -funroll-loops -ftree-vectorize
 
-all: $(OBJ);
-
-main: main.o $(OBJ)
+all: $(OBJ)
 
 t/util/test_helper: t/util/test_helper.o $(OBJ)
 	$(CC) $(CFLAGS) $^ -o $@
 
-check: t/util/test_helper
+check: t/api_regression t/util/test_helper
+	./t/api_regression
 	prove -v t/
+
+t/api_regression: t/api_regression.o $(OBJ)
+	$(CC) $(CFLAGS) $^ -lm -o $@
 
 images: t/util/test_helper
 	mkdir -p images
@@ -32,17 +34,19 @@ images: t/util/test_helper
 	(echo "MINTREE ADD 1|10.0"; echo "MINTREE ADD 2|5.0"; echo "MINTREE ADD 3|15.0"; echo "MINTREE ADD 4|3.0"; echo "MINTREE ADD 5|8.0"; echo "MINTREE ADD 6|12.0"; echo "MINTREE ADD 7|1.0"; echo "MINTREE GRAPH") | ./t/util/test_helper | dot -Tpng -o images/range_min.png
 	(echo "SUMTREE ADD 1|10.0"; echo "SUMTREE ADD 2|5.0"; echo "SUMTREE ADD 3|15.0"; echo "SUMTREE ADD 4|3.0"; echo "SUMTREE ADD 5|8.0"; echo "SUMTREE ADD 6|12.0"; echo "SUMTREE ADD 7|1.0"; echo "SUMTREE GRAPH") | ./t/util/test_helper | dot -Tpng -o images/range_sum.png
 	(echo "HASHTREE ADD 1|a"; echo "HASHTREE ADD 2|b"; echo "HASHTREE ADD 3|c"; echo "HASHTREE ADD 4|d"; echo "HASHTREE ADD 5|e"; echo "HASHTREE ADD 6|f"; echo "HASHTREE ADD 7|g"; echo "HASHTREE GRAPH") | ./t/util/test_helper | dot -Tpng -o images/hash_tree.png
-	(echo "LCP ADD apple"; echo "LCP ADD application"; echo "LCP ADD banana"; echo "LCP ADD band"; echo "LCP ADD bandit"; echo "LCP ADD cat"; echo "LCP dog"; echo "LCP GRAPH") | ./t/util/test_helper | dot -Tpng -o images/lcp_tree.png
+	(echo "LCP ADD apple"; echo "LCP ADD application"; echo "LCP ADD banana"; echo "LCP ADD band"; echo "LCP ADD bandit"; echo "LCP ADD cat"; echo "LCP ADD dog"; echo "LCP GRAPH") | ./t/util/test_helper | dot -Tpng -o images/lcp_tree.png
 	(echo "ROPE ADD 0|a"; echo "ROPE ADD 1|b"; echo "ROPE ADD 2|c"; echo "ROPE ADD 3|d"; echo "ROPE ADD 4|e"; echo "ROPE ADD 5|f"; echo "ROPE ADD 6|g"; echo "ROPE GRAPH") | ./t/util/test_helper | dot -Tpng -o images/rope.png
 	(echo "INCHULL ADD 10.0 0.0"; echo "INCHULL ADD 15.0 75.0"; echo "INCHULL ADD 18.0 96.0"; echo "INCHULL ADD 20.0 100.0"; echo "INCHULL ADD 22.0 96.0"; echo "INCHULL ADD 25.0 75.0"; echo "INCHULL ADD 30.0 0.0"; echo "INCHULL GRAPH") | ./t/util/test_helper | dot -Tpng -o images/incremental_hull.png
-	(echo "DYNHULL ADD 10.0 0.0"; echo "DYNHULL ADD 15.0 75.0"; echo "INCHULL ADD 18.0 96.0"; echo "DYNHULL ADD 20.0 100.0"; echo "DYNHULL ADD 22.0 96.0"; echo "DYNHULL ADD 25.0 75.0"; echo "DYNHULL ADD 30.0 0.0"; echo "DYNHULL GRAPH") | ./t/util/test_helper | dot -Tpng -o images/dynamic_hull.png
+	(echo "DYNHULL ADD 10.0 0.0"; echo "DYNHULL ADD 15.0 75.0"; echo "DYNHULL ADD 18.0 96.0"; echo "DYNHULL ADD 20.0 100.0"; echo "DYNHULL ADD 22.0 96.0"; echo "DYNHULL ADD 25.0 75.0"; echo "DYNHULL ADD 30.0 0.0"; echo "DYNHULL GRAPH") | ./t/util/test_helper | dot -Tpng -o images/dynamic_hull.png
 	(echo "EULER LINK 0 1"; echo "EULER LINK 1 2"; echo "EULER LINK 2 3"; echo "EULER LINK 3 4"; echo "EULER LINK 4 5"; echo "EULER LINK 5 6"; echo "EULER GRAPH") | ./t/util/test_helper | dot -Tpng -o images/euler_tour.png
 
 clean:
-	$(RM) src/*.o t/util/*.o *.o main test_helper
+	$(RM) src/*.o t/*.o t/util/*.o t/api_regression t/util/test_helper test_out.txt
 
 indent:
-	find . -name '*.[h,c]' | xargs clang-format -i
+	find src t -name '*.[h,c]' -print0 | xargs -0 clang-format -i
 
 scan:
-	scan-build --status-bugs $(MAKE) clean main
+	scan-build --status-bugs $(MAKE) clean all
+
+.PHONY: all check images clean indent scan

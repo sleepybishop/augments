@@ -1,5 +1,4 @@
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include "interval_tree.h"
 
@@ -47,42 +46,31 @@ static void augment_node(itree_node *node)
 
 #undef RB_AUGMENT
 #define RB_AUGMENT augment_node
-RB_GENERATE(_INTERVAL_TREE, itree_node, link, node_cmp);
+RB_GENERATE(_INTERVAL_TREE, itree_node, link, node_cmp)
 
 void interval_tree_init(itree *tree)
 {
     if (!tree)
         return;
-        if (tree) {
-        RB_INIT(&tree->rbt);
-    }
+    RB_INIT(&tree->rbt);
 }
 
-static void create_node(itree_node *n,  size_t low, size_t high, size_t id)
+static void create_node(itree_node *n, size_t low, size_t high, size_t id)
 {
-        memset(n, 0, sizeof(*n));
-    if (n) {
-        n->id = id;
-        n->low = low;
-        n->high = high;
-        n->max = high;
-    }
-    }
+    memset(n, 0, sizeof(*n));
+    n->id = id;
+    n->low = low;
+    n->high = high;
+    n->max = high;
+}
 
 int interval_tree_add(itree *tree, itree_node *n, size_t low, size_t high, size_t id)
 {
-    int ret = 0;
-    itree_node *f;
-    create_node(n, low, high, id);
-    if (!n)
+    if (!tree || !n || low > high)
         return -1;
 
-    f = RB_INSERT(_INTERVAL_TREE, &tree->rbt, n);
-    if (f) {
-         /* already exists */
-        ret = 1;
-    }
-    return ret;
+    create_node(n, low, high, id);
+    return RB_INSERT(_INTERVAL_TREE, &tree->rbt, n) ? 1 : 0;
 }
 
 struct find_ctx {
@@ -149,27 +137,10 @@ static void find_nodes_helper(itree_node *node, struct find_ctx *ctx)
 
 void interval_tree_find(itree *tree, size_t low, size_t high, int overlaps, itree_cb cb, void *arg)
 {
-    if (tree && cb) {
+    if (tree && cb && low <= high) {
         struct find_ctx ctx = {.low = low, .high = high, .overlaps = overlaps, .cb = cb, .arg = arg, .stop = 0};
         find_nodes_helper(RB_ROOT(&tree->rbt), &ctx);
     }
-}
-
-struct collect_ctx {
-    itree_node **collected;
-    int count;
-    int capacity;
-};
-
-static int collect_cb(itree_node *node, void *arg)
-{
-    struct collect_ctx *ctx = (struct collect_ctx *)arg;
-    if (ctx->count >= ctx->capacity) {
-        ctx->capacity *= 2;
-        ctx->collected = realloc(ctx->collected, ctx->capacity * sizeof(itree_node *));
-    }
-    ctx->collected[ctx->count++] = node;
-    return 0;
 }
 
 int interval_tree_remove(itree *tree, size_t low, size_t high, size_t id)
@@ -178,28 +149,29 @@ int interval_tree_remove(itree *tree, size_t low, size_t high, size_t id)
      * In this implementation, we remove the specific node with (low, high, id).
      * If id is (size_t)-1, we remove all matching nodes.
      */
-    if (!tree)
+    if (!tree || low > high)
         return 0;
 
-    struct collect_ctx c_ctx = {.collected = malloc(16 * sizeof(itree_node *)), .count = 0, .capacity = 16};
-    if (!c_ctx.collected)
-        return 0;
-
-    interval_tree_find(tree, low, high, 1, collect_cb, &c_ctx);
+    itree_node search = {.low = low, .high = high, .id = id == (size_t)-1 ? 0 : id};
+    itree_node *node = RB_NFIND(_INTERVAL_TREE, &tree->rbt, &search);
+    if (id != (size_t)-1) {
+        if (!node || node_cmp(node, &search) != 0)
+            return 0;
+        RB_REMOVE(_INTERVAL_TREE, &tree->rbt, node);
+        return 1;
+    }
 
     int removed = 0;
-    for (int i = 0; i < c_ctx.count; i++) {
-        itree_node *n = c_ctx.collected[i];
-        if (n->low == low && n->high == high && (id == (size_t)-1 || n->id == id)) {
-            RB_REMOVE(_INTERVAL_TREE, &tree->rbt, n);
-                        removed++;
-        }
+    while (node && node->low == low && node->high == high) {
+        itree_node *next = RB_NEXT(_INTERVAL_TREE, &tree->rbt, node);
+        RB_REMOVE(_INTERVAL_TREE, &tree->rbt, node);
+        removed++;
+        node = next;
     }
-    free(c_ctx.collected);
     return removed;
 }
 
-static void destroy_node(itree *tree, itree_node *node)
+static void destroy_node(itree_node *node)
 {
     while (node) {
         if (RB_LEFT(node, link)) {
@@ -209,7 +181,7 @@ static void destroy_node(itree *tree, itree_node *node)
             node = l;
         } else {
             itree_node *r = RB_RIGHT(node, link);
-                        node = r;
+            node = r;
         }
     }
 }
@@ -217,7 +189,7 @@ static void destroy_node(itree *tree, itree_node *node)
 void interval_tree_destroy(itree *tree)
 {
     if (tree) {
-        destroy_node(tree, RB_ROOT(&tree->rbt));
+        destroy_node(RB_ROOT(&tree->rbt));
         RB_INIT(&tree->rbt);
     }
 }

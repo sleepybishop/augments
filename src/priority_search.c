@@ -4,8 +4,6 @@
 #include <math.h>
 #include "priority_search.h"
 
-#define EPSILON 1e-6
-
 static int node_cmp(struct ps_node *a, struct ps_node *b)
 {
     if (a->x < b->x)
@@ -25,9 +23,6 @@ static void augment_node(ps_node *node)
         ps_node *l = RB_LEFT(node, link);
         ps_node *r = RB_RIGHT(node, link);
 
-        double old_max_y = node->max_y;
-        ps_node *old_max_node = node->max_y_node;
-
         node->max_y = node->y;
         node->max_y_node = node;
 
@@ -40,55 +35,47 @@ static void augment_node(ps_node *node)
             node->max_y_node = r->max_y_node;
         }
 
-        /* Stop propagating early if the max didn't change */
-        if (fabs(node->max_y - old_max_y) < EPSILON && node->max_y_node == old_max_node)
-            break;
-
         node = RB_PARENT(node, link);
     }
 }
 
 #undef RB_AUGMENT
 #define RB_AUGMENT augment_node
-RB_GENERATE(_PS_TREE, ps_node, link, node_cmp);
+RB_GENERATE(_PS_TREE, ps_node, link, node_cmp)
 
 void ps_tree_init(ps_tree *tree)
 {
     if (!tree)
         return;
-        if (tree) {
-        RB_INIT(&tree->rbt);
-    }
+    RB_INIT(&tree->rbt);
 }
 
-static void create_node(ps_node *n,  double x, double y)
+static void create_node(ps_node *n, double x, double y)
 {
-        memset(n, 0, sizeof(*n));
-    if (n) {
-        n->x = x;
-        n->y = y;
-        n->max_y = y;
-        n->max_y_node = n;
-    }
-    }
+    memset(n, 0, sizeof(*n));
+    n->x = x;
+    n->y = y;
+    n->max_y = y;
+    n->max_y_node = n;
+}
 
 int ps_tree_add(ps_tree *tree, ps_node *n, double x, double y)
 {
-    if (!tree)
+    if (!tree || !n || !isfinite(x) || !isfinite(y))
         return -1;
     create_node(n, x, y);
-    if (!n)
-        return -1;
     ps_node *f = RB_INSERT(_PS_TREE, &tree->rbt, n);
     if (f) {
-                return 1; /* Duplicate */
+        return 1; /* Duplicate */
     }
     return 0;
 }
 
 ps_node *ps_tree_find(ps_tree *tree, double x, double y)
 {
-        ps_node temp = {.x = x, .y = y};
+    if (!tree || !isfinite(x) || !isfinite(y))
+        return NULL;
+    ps_node temp = {.x = x, .y = y};
     return RB_FIND(_PS_TREE, &tree->rbt, &temp);
 }
 
@@ -100,7 +87,7 @@ int ps_tree_remove(ps_tree *tree, double x, double y)
     if (!n)
         return 0;
     RB_REMOVE(_PS_TREE, &tree->rbt, n);
-        return 1;
+    return 1;
 }
 
 static void ps_query_helper(ps_node *node, double x_min, double x_max, double y_min, ps_cb cb, void *arg)
@@ -129,12 +116,12 @@ static void ps_query_helper(ps_node *node, double x_min, double x_max, double y_
 
 void ps_tree_query(ps_tree *tree, double x_min, double x_max, double y_min, ps_cb cb, void *arg)
 {
-    if (tree && cb) {
+    if (tree && cb && isfinite(x_min) && isfinite(x_max) && isfinite(y_min) && x_min <= x_max) {
         ps_query_helper(RB_ROOT(&tree->rbt), x_min, x_max, y_min, cb, arg);
     }
 }
 
-static void destroy_node(ps_tree *tree, ps_node *node)
+static void destroy_node(ps_node *node)
 {
     while (node) {
         if (RB_LEFT(node, link)) {
@@ -144,7 +131,7 @@ static void destroy_node(ps_tree *tree, ps_node *node)
             node = l;
         } else {
             ps_node *r = RB_RIGHT(node, link);
-                        node = r;
+            node = r;
         }
     }
 }
@@ -152,7 +139,7 @@ static void destroy_node(ps_tree *tree, ps_node *node)
 void ps_tree_destroy(ps_tree *tree)
 {
     if (tree) {
-        destroy_node(tree, RB_ROOT(&tree->rbt));
+        destroy_node(RB_ROOT(&tree->rbt));
         RB_INIT(&tree->rbt);
     }
 }

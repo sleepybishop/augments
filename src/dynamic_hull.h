@@ -22,6 +22,7 @@ typedef struct dyn_hull_tree {
 } dyn_hull_tree;
 
 void dyn_hull_init(dyn_hull_tree *tree);
+/* For an existing x-coordinate, only the highest y-coordinate is retained. */
 void dyn_hull_insert(dyn_hull_tree *tree, dyn_hull_node *node, double x, double y);
 void dyn_hull_remove(dyn_hull_tree *tree, double x, double y);
 void dyn_hull_destroy(dyn_hull_tree *tree);

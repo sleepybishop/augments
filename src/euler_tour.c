@@ -1,5 +1,6 @@
 #include <string.h>
 #include "euler_tour.h"
+#include <limits.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include "prng.h"
@@ -125,17 +126,24 @@ void euler_tour_init(euler_tour *et, size_t max_vertices, ett_node **vertex_node
     if (!et)
         return;
 
-    et->max_vertices = max_vertices;
-    et->vertex_nodes = vertex_nodes_buf;
     TREAP_INIT(&et->trt);
     TREAP_INIT(&et->edge_map);
+    et->max_vertices = 0;
+    et->vertex_nodes = NULL;
+
+    if (max_vertices > INT_MAX || (max_vertices != 0 && !vertex_nodes_buf))
+        return;
+
+    et->max_vertices = max_vertices;
+    et->vertex_nodes = vertex_nodes_buf;
     uint64_t seed = 0x123456789ULL;
     et->prng_state[0] = splitmix64(&seed);
     et->prng_state[1] = splitmix64(&seed);
 
     if (et->vertex_nodes) {
         for (size_t i = 0; i < max_vertices; i++) {
-            create_ett_node(et, et->vertex_nodes[i], i, i);
+            if (et->vertex_nodes[i])
+                create_ett_node(et, et->vertex_nodes[i], (int)i, (int)i);
         }
     }
 }
@@ -165,13 +173,18 @@ static size_t get_rank(ett_node *node)
 
 int euler_tour_connected(euler_tour *et, int u, int v)
 {
-    if (u < 0 || u >= et->max_vertices || v < 0 || v >= et->max_vertices)
+    if (!et || !et->vertex_nodes || u < 0 || v < 0 || (size_t)u >= et->max_vertices || (size_t)v >= et->max_vertices ||
+        !et->vertex_nodes[u] || !et->vertex_nodes[v])
         return 0;
     return find_root(et->vertex_nodes[u]) == find_root(et->vertex_nodes[v]);
 }
 
-void euler_tour_link(euler_tour *et, int u, int v, ett_node *uv_node, ett_node *vu_node, edge_map_node *uv_map, edge_map_node *vu_map)
+void euler_tour_link(euler_tour *et, int u, int v, ett_node *uv_node, ett_node *vu_node, edge_map_node *uv_map,
+                     edge_map_node *vu_map)
 {
+    if (!et || !uv_node || !vu_node || !uv_map || !vu_map || u < 0 || v < 0 || (size_t)u >= et->max_vertices ||
+        (size_t)v >= et->max_vertices || !et->vertex_nodes || !et->vertex_nodes[u] || !et->vertex_nodes[v])
+        return;
     if (euler_tour_connected(et, u, v))
         return;
 
@@ -197,7 +210,7 @@ void euler_tour_link(euler_tour *et, int u, int v, ett_node *uv_node, ett_node *
 
     ett_node *merged = ett_merge(u_root, uv_node);
     merged = ett_merge(merged, v_root);
-    merged = ett_merge(merged, vu_node);
+    (void)ett_merge(merged, vu_node);
 }
 
 void euler_tour_cut(euler_tour *et, int u, int v)
@@ -214,16 +227,14 @@ void euler_tour_cut(euler_tour *et, int u, int v)
     size_t rank2 = get_rank(e2);
 
     if (rank1 > rank2) {
-        ett_node *tmp = e1;
         e1 = e2;
-        e2 = tmp;
         size_t tmp_r = rank1;
         rank1 = rank2;
         rank2 = tmp_r;
     }
 
     ett_node *root = find_root(e1);
-    ett_node *A, *B_C, *B, *C;
+    ett_node *A, *C;
 
     ett_split(root, rank2 + 1, &A, &C);
 
@@ -236,7 +247,7 @@ void euler_tour_cut(euler_tour *et, int u, int v)
     ett_node *A_final, *e1_node;
     ett_split(A_e1, rank1, &A_final, &e1_node);
 
-    ett_node *u_comp = ett_merge(A_final, C);
+    (void)ett_merge(A_final, C);
 
     edge_map_remove_edge(et, u, v);
     edge_map_remove_edge(et, v, u);
@@ -244,7 +255,11 @@ void euler_tour_cut(euler_tour *et, int u, int v)
 
 void euler_tour_destroy(euler_tour *et)
 {
-    /* Resources are now managed by the user */
+    if (!et)
+        return;
+    size_t max_vertices = et->max_vertices;
+    ett_node **vertex_nodes = et->vertex_nodes;
+    euler_tour_init(et, max_vertices, vertex_nodes);
 }
 
 static void graph_node(ett_node *node, FILE *f)

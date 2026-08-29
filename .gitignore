@@ -5,4 +5,5 @@ main
 *.txt
 *.swp
 t/util/test_helper
+t/api_regression
 images/

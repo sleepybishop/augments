@@ -39,7 +39,7 @@ static void hash_tree_augment(hash_tree_node *node)
             r_b = RB_RIGHT(node, link)->b_pow;
         }
 
-        uint64_t val_hash = ((uint64_t)node->val * r_b) % M_CONST;
+        uint64_t val_hash = ((uint64_t)(unsigned char)node->val * r_b) % M_CONST;
         uint64_t left_shifted = (l_hash * ((r_b * B_CONST) % M_CONST)) % M_CONST;
 
         uint64_t h = (left_shifted + val_hash + r_hash) % M_CONST;
@@ -62,50 +62,54 @@ void hash_tree_init(hash_tree_tree *tree)
 {
     if (!tree)
         return;
-        RB_INIT(&tree->rbt);
+    RB_INIT(&tree->rbt);
 }
 
 int hash_tree_insert(hash_tree_tree *tree, hash_tree_node *node, size_t key, char val)
 {
-            node->key = key;
+    if (!tree || !node)
+        return -1;
+
+    node->key = key;
     node->val = val;
     node->size = 1;
-    node->hash = (uint64_t)val % M_CONST;
+    node->hash = (uint64_t)(unsigned char)val % M_CONST;
     node->b_pow = B_CONST;
 
     hash_tree_node *res = RB_INSERT(_HASHTREE, &tree->rbt, node);
-    if (res != NULL) {
-                res->val = val;
-        hash_tree_augment(res);
-        return 0;
-    }
-    return 0;
+    return res ? 1 : 0;
 }
 
 int hash_tree_remove(hash_tree_tree *tree, size_t key)
 {
+    if (!tree)
+        return 0;
     hash_tree_node search = {.key = key};
     hash_tree_node *node = RB_FIND(_HASHTREE, &tree->rbt, &search);
     if (node) {
         RB_REMOVE(_HASHTREE, &tree->rbt, node);
-                return 1;
+        return 1;
     }
     return 0;
 }
 
 hash_tree_node *hash_tree_find(hash_tree_tree *tree, size_t key)
 {
+    if (!tree)
+        return NULL;
     hash_tree_node search = {.key = key};
     return RB_FIND(_HASHTREE, &tree->rbt, &search);
 }
 
 uint64_t hash_tree_hash(hash_tree_tree *tree)
 {
+    if (!tree)
+        return 0;
     hash_tree_node *root = RB_ROOT(&tree->rbt);
     return root ? root->hash : 0;
 }
 
-static void destroy_node(hash_tree_tree *tree, hash_tree_node *node)
+static void destroy_node(hash_tree_node *node)
 {
     while (node) {
         if (RB_LEFT(node, link)) {
@@ -115,7 +119,7 @@ static void destroy_node(hash_tree_tree *tree, hash_tree_node *node)
             node = l;
         } else {
             hash_tree_node *r = RB_RIGHT(node, link);
-                        node = r;
+            node = r;
         }
     }
 }
@@ -123,14 +127,14 @@ static void destroy_node(hash_tree_tree *tree, hash_tree_node *node)
 void hash_tree_destroy(hash_tree_tree *tree)
 {
     if (tree) {
-        destroy_node(tree, RB_ROOT(&tree->rbt));
+        destroy_node(RB_ROOT(&tree->rbt));
         RB_INIT(&tree->rbt);
     }
 }
 
 static void graph_node(hash_tree_node *node, FILE *f)
 {
-        fprintf(f, "  \"node%p\" [fillcolor=\"%s\", label=\"{{ key: %zu | val: '%c' } | { size: %zu | hash: %llu }}\"];\n",
+    fprintf(f, "  \"node%p\" [fillcolor=\"%s\", label=\"{{ key: %zu | val: '%c' } | { size: %zu | hash: %llu }}\"];\n",
             (void *)node, RB_COLOR(node, link) == RB_BLACK ? "#000000" : "#aa0000", node->key, node->val, node->size,
             (unsigned long long)node->hash);
 

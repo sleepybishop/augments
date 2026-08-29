@@ -12,10 +12,6 @@ static int dyn_hull_cmp(dyn_hull_node *a, dyn_hull_node *b)
         return -1;
     if (a->x > b->x)
         return 1;
-    if (a->y < b->y)
-        return -1;
-    if (a->y > b->y)
-        return 1;
     return 0;
 }
 
@@ -103,7 +99,10 @@ static void get_common_tangent(dyn_hull_node *L, dyn_hull_node *R, dyn_hull_node
     }
 
     if (!bridged) {
-        fprintf(stderr, "WARNING: get_common_tangent failed to converge within proven mathematical bounds (%d iterations). Floating point instability detected.\n", max_iters);
+        fprintf(stderr,
+                "WARNING: get_common_tangent failed to converge within proven mathematical bounds (%d iterations). Floating point "
+                "instability detected.\n",
+                max_iters);
     }
 
     *out_l = ta;
@@ -112,7 +111,7 @@ static void get_common_tangent(dyn_hull_node *L, dyn_hull_node *R, dyn_hull_node
 
 static void dyn_hull_augment(dyn_hull_node *node)
 {
-    
+
     node->min_x_node = node;
     node->size = 1;
     if (TREAP_LEFT(node, link)) {
@@ -169,7 +168,7 @@ void dyn_hull_init(dyn_hull_tree *tree)
 {
     if (!tree)
         return;
-        TREAP_INIT(&tree->trt);
+    TREAP_INIT(&tree->trt);
     uint64_t seed = 0x123456789ULL;
     tree->prng_state[0] = splitmix64(&seed);
     tree->prng_state[1] = splitmix64(&seed);
@@ -177,11 +176,18 @@ void dyn_hull_init(dyn_hull_tree *tree)
 
 void dyn_hull_insert(dyn_hull_tree *tree, dyn_hull_node *p, double x, double y)
 {
-    dyn_hull_node search = {.x = x, .y = y};
-    if (dyn_hull_treap_TREAP_FIND(&tree->trt, &search))
+    if (!tree || !p || !isfinite(x) || !isfinite(y))
         return;
 
-        p->x = x;
+    dyn_hull_node search = {.x = x, .y = y};
+    dyn_hull_node *existing = dyn_hull_treap_TREAP_FIND(&tree->trt, &search);
+    if (existing) {
+        if (y <= existing->y)
+            return;
+        dyn_hull_treap_TREAP_REMOVE(&tree->trt, existing);
+    }
+
+    p->x = x;
     p->y = y;
     TREAP_PRIO(p, link) = (uint32_t)next_xoroshiro(tree->prng_state);
     dyn_hull_treap_TREAP_INSERT(&tree->trt, p);
@@ -189,28 +195,18 @@ void dyn_hull_insert(dyn_hull_tree *tree, dyn_hull_node *p, double x, double y)
 
 void dyn_hull_remove(dyn_hull_tree *tree, double x, double y)
 {
+    if (!tree || !isfinite(x) || !isfinite(y))
+        return;
     dyn_hull_node search = {.x = x, .y = y};
     dyn_hull_node *res = dyn_hull_treap_TREAP_FIND(&tree->trt, &search);
-    if (res) {
+    if (res && res->y == y) {
         dyn_hull_treap_TREAP_REMOVE(&tree->trt, res);
-            }
-}
-
-static void print_hull(dyn_hull_node *node, FILE *stream)
-{
-    
-    if (node->is_swallowed) {
-        /* The node itself is skipped. We only traverse the bridge endpoints.
-           But wait, the hull of the subtree is:
-           Hull of left up to L_tangent, then the edge L_tangent->R_tangent, then Hull of right starting from R_tangent.
-           Actually, to just print the overall tree's hull, we only call print_hull from the ROOT.
-           To properly trace the hull, we need a different recursive logic. */
     }
 }
 
 static void collect_hull(dyn_hull_node *node, dyn_hull_node *min_node, dyn_hull_node *max_node, FILE *stream)
 {
-    
+
     double min_x = min_node ? min_node->x : -1e18;
     double max_x = max_node ? max_node->x : 1e18;
 
@@ -258,13 +254,15 @@ static void collect_hull(dyn_hull_node *node, dyn_hull_node *min_node, dyn_hull_
 
 void dyn_hull_query(dyn_hull_tree *tree, FILE *stream)
 {
+    if (!tree || !stream)
+        return;
     dyn_hull_node *root = TREAP_ROOT(&tree->trt);
     if (root) {
         collect_hull(root, NULL, NULL, stream);
     }
 }
 
-static void destroy_node(dyn_hull_tree *tree, dyn_hull_node *node)
+static void destroy_node(dyn_hull_node *node)
 {
     while (node) {
         if (TREAP_LEFT(node, link)) {
@@ -274,20 +272,22 @@ static void destroy_node(dyn_hull_tree *tree, dyn_hull_node *node)
             node = l;
         } else {
             dyn_hull_node *r = TREAP_RIGHT(node, link);
-                        node = r;
+            node = r;
         }
     }
 }
 
 void dyn_hull_destroy(dyn_hull_tree *tree)
 {
-    destroy_node(tree, TREAP_ROOT(&tree->trt));
+    if (!tree)
+        return;
+    destroy_node(TREAP_ROOT(&tree->trt));
     TREAP_INIT(&tree->trt);
 }
 
 static void graph_node(dyn_hull_node *node, FILE *f)
 {
-        fprintf(f, "  \"node%p\" [fillcolor=\"#1b4f72\", label=\"{{ (%.1f, %.1f) | prio: %u } | { swallowed: %d }}\"];\n", (void *)node,
+    fprintf(f, "  \"node%p\" [fillcolor=\"#1b4f72\", label=\"{{ (%.1f, %.1f) | prio: %u } | { swallowed: %d }}\"];\n", (void *)node,
             node->x, node->y, TREAP_PRIO(node, link), node->is_swallowed);
 
     if (TREAP_LEFT(node, link)) {

@@ -31,43 +31,39 @@ static void augment_node(os_node *node)
 
 #undef RB_AUGMENT
 #define RB_AUGMENT augment_node
-RB_GENERATE(_OS_TREE, os_node, link, node_cmp);
+RB_GENERATE(_OS_TREE, os_node, link, node_cmp)
 
 void os_tree_init(os_tree *tree)
 {
     if (!tree)
         return;
-        if (tree) {
-        RB_INIT(&tree->rbt);
-    }
+    RB_INIT(&tree->rbt);
 }
 
-static void create_node(os_node *n,  int key)
+static void create_node(os_node *n, int key)
 {
-        memset(n, 0, sizeof(*n));
-    if (n) {
-        n->key = key;
-        n->size = 1;
-    }
-    }
+    memset(n, 0, sizeof(*n));
+    n->key = key;
+    n->size = 1;
+}
 
 int os_tree_add(os_tree *tree, os_node *n, int key)
 {
-    if (!tree)
+    if (!tree || !n)
         return -1;
     create_node(n, key);
-    if (!n)
-        return -1;
     os_node *f = RB_INSERT(_OS_TREE, &tree->rbt, n);
     if (f) {
-                return 1; /* Duplicate */
+        return 1; /* Duplicate */
     }
     return 0;
 }
 
 os_node *os_tree_find(os_tree *tree, int key)
 {
-        os_node temp = {.key = key};
+    if (!tree)
+        return NULL;
+    os_node temp = {.key = key};
     return RB_FIND(_OS_TREE, &tree->rbt, &temp);
 }
 
@@ -79,12 +75,14 @@ int os_tree_remove(os_tree *tree, int key)
     if (!n)
         return 0;
     RB_REMOVE(_OS_TREE, &tree->rbt, n);
-        return 1;
+    return 1;
 }
 
 os_node *os_tree_select(os_tree *tree, size_t rank)
 {
-        os_node *curr = RB_ROOT(&tree->rbt);
+    if (!tree)
+        return NULL;
+    os_node *curr = RB_ROOT(&tree->rbt);
     while (curr) {
         size_t left_size = RB_LEFT(curr, link) ? RB_LEFT(curr, link)->size : 0;
         if (rank == left_size)
@@ -119,7 +117,7 @@ size_t os_tree_rank(os_tree *tree, int key)
     return r;
 }
 
-static void destroy_node(os_tree *tree, os_node *node)
+static void destroy_node(os_node *node)
 {
     while (node) {
         if (RB_LEFT(node, link)) {
@@ -129,7 +127,7 @@ static void destroy_node(os_tree *tree, os_node *node)
             node = l;
         } else {
             os_node *r = RB_RIGHT(node, link);
-                        node = r;
+            node = r;
         }
     }
 }
@@ -137,7 +135,7 @@ static void destroy_node(os_tree *tree, os_node *node)
 void os_tree_destroy(os_tree *tree)
 {
     if (tree) {
-        destroy_node(tree, RB_ROOT(&tree->rbt));
+        destroy_node(RB_ROOT(&tree->rbt));
         RB_INIT(&tree->rbt);
     }
 }
