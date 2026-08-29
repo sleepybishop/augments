@@ -17,31 +17,45 @@
 
 static int itree_print_cb(itree_node *node, void *arg)
 {
+    (void)arg;
     printf("%zu|%zu|%zu\n", node->id, node->low, node->high);
     return 0;
 }
 
 static void ps_print_cb(ps_node *node, void *arg)
 {
+    (void)arg;
     printf("%.2f|%.2f\n", node->x, node->y);
 }
 
+itree_node it_nodes_buf[10000];
+int it_nodes_idx = 0;
+os_node os_nodes_buf[10000];
+int os_nodes_idx = 0;
+sum_node sum_nodes_buf[10000];
+int sum_nodes_idx = 0;
+min_node min_nodes_buf[10000];
+int min_nodes_idx = 0;
+ps_node ps_nodes_buf[10000];
+int ps_nodes_idx = 0;
+sub_node sub_nodes_buf[10000];
+int sub_nodes_idx = 0;
+hash_tree_node ht_nodes_buf[10000];
+int ht_nodes_idx = 0;
+lcp_node lcp_nodes_buf[10000];
+int lcp_nodes_idx = 0;
+rope_node rope_nodes_buf[10000];
+int rope_nodes_idx = 0;
+inc_hull_node inc_nodes_buf[10000];
+int inc_nodes_idx = 0;
+dyn_hull_node dyn_nodes_buf[10000];
+int dyn_nodes_idx = 0;
+ett_node ett_nodes_buf[10000];
+int ett_nodes_idx = 0;
+edge_map_node edge_map_buf[10000];
+int edge_map_idx = 0;
 
-itree_node it_nodes_buf[10000]; int it_nodes_idx = 0;
-os_node os_nodes_buf[10000]; int os_nodes_idx = 0;
-sum_node sum_nodes_buf[10000]; int sum_nodes_idx = 0;
-min_node min_nodes_buf[10000]; int min_nodes_idx = 0;
-ps_node ps_nodes_buf[10000]; int ps_nodes_idx = 0;
-sub_node sub_nodes_buf[10000]; int sub_nodes_idx = 0;
-hash_tree_node ht_nodes_buf[10000]; int ht_nodes_idx = 0;
-lcp_node lcp_nodes_buf[10000]; int lcp_nodes_idx = 0;
-rope_node rope_nodes_buf[10000]; int rope_nodes_idx = 0;
-inc_hull_node inc_nodes_buf[10000]; int inc_nodes_idx = 0;
-dyn_hull_node dyn_nodes_buf[10000]; int dyn_nodes_idx = 0;
-ett_node ett_nodes_buf[10000]; int ett_nodes_idx = 0;
-edge_map_node edge_map_buf[10000]; int edge_map_idx = 0;
-
-int main(int argc, char *argv[])
+int main(void)
 {
     itree it;
     sub_tree subt;
@@ -66,7 +80,8 @@ int main(int argc, char *argv[])
     lcp_tree_init(&lcpt);
     rope_init(&tropt);
     static ett_node *ett_nodes[1000];
-    for (int i=0; i<1000; i++) ett_nodes[i] = &ett_nodes_buf[ett_nodes_idx++];
+    for (int i = 0; i < 1000; i++)
+        ett_nodes[i] = &ett_nodes_buf[ett_nodes_idx++];
     euler_tour_init(&ett, 1000, ett_nodes);
     inc_hull_init(&iht);
     dyn_hull_init(&dht);
@@ -366,6 +381,8 @@ int main(int argc, char *argv[])
     sum_tree_destroy(&st);
     hash_tree_destroy(&ht);
     lcp_tree_destroy(&lcpt);
+    for (int i = 0; i < lcp_nodes_idx; i++)
+        free(lcp_nodes_buf[i].str);
     rope_destroy(&tropt);
     inc_hull_destroy(&iht);
     dyn_hull_destroy(&dht);
