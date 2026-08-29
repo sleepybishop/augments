@@ -6,7 +6,7 @@
 
 static void rope_augment(rope_node *node)
 {
-        node->size = 1;
+    node->size = 1;
     if (TREAP_LEFT(node, link))
         node->size += TREAP_LEFT(node, link)->size;
     if (TREAP_RIGHT(node, link))
@@ -72,7 +72,7 @@ void rope_init(rope *rope)
 {
     if (!rope)
         return;
-        TREAP_INIT(&rope->trt);
+    TREAP_INIT(&rope->trt);
     uint64_t seed = 0x123456789ULL;
     rope->prng_state[0] = splitmix64(&seed);
     rope->prng_state[1] = splitmix64(&seed);
@@ -80,7 +80,13 @@ void rope_init(rope *rope)
 
 int rope_insert(rope *rope, rope_node *node, size_t index, char val)
 {
-            node->val = val;
+    if (!rope || !node)
+        return -1;
+    rope_node *root = TREAP_ROOT(&rope->trt);
+    if (index > (root ? root->size : 0))
+        return -1;
+
+    node->val = val;
     node->size = 1;
     TREAP_LEFT(node, link) = TREAP_RIGHT(node, link) = TREAP_PARENT(node, link) = NULL;
     TREAP_PRIO(node, link) = next_xoroshiro(rope->prng_state);
@@ -99,6 +105,8 @@ int rope_insert(rope *rope, rope_node *node, size_t index, char val)
 
 int rope_remove(rope *rope, size_t index)
 {
+    if (!rope)
+        return -1;
     rope_node *root = TREAP_ROOT(&rope->trt);
     if (!root || index >= root->size)
         return -1;
@@ -114,11 +122,13 @@ int rope_remove(rope *rope, size_t index)
     if (merged)
         TREAP_PARENT(merged, link) = NULL;
 
-        return 0;
+    return 0;
 }
 
 char rope_query(rope *rope, size_t index)
 {
+    if (!rope)
+        return '\0';
     rope_node *node = TREAP_ROOT(&rope->trt);
     if (!node || index >= node->size)
         return '\0';
@@ -137,32 +147,16 @@ char rope_query(rope *rope, size_t index)
     return '\0';
 }
 
-static void destroy_node(rope *rope, rope_node *node)
-{
-    while (node) {
-        if (TREAP_LEFT(node, link)) {
-            rope_node *l = TREAP_LEFT(node, link);
-            TREAP_LEFT(node, link) = TREAP_RIGHT(l, link);
-            TREAP_RIGHT(l, link) = node;
-            node = l;
-        } else {
-            rope_node *r = TREAP_RIGHT(node, link);
-                        node = r;
-        }
-    }
-}
-
 void rope_destroy(rope *rope)
 {
     if (rope) {
-        destroy_node(rope, TREAP_ROOT(&rope->trt));
         TREAP_INIT(&rope->trt);
     }
 }
 
 static void graph_node(rope_node *node, FILE *f)
 {
-        fprintf(f, "  \"node%p\" [fillcolor=\"#1b4f72\", label=\"{{ val: '%c' | prio: %u } | { size: %zu }}\"];\n", (void *)node,
+    fprintf(f, "  \"node%p\" [fillcolor=\"#1b4f72\", label=\"{{ val: '%c' | prio: %u } | { size: %zu }}\"];\n", (void *)node,
             node->val, TREAP_PRIO(node, link), node->size);
 
     if (TREAP_LEFT(node, link)) {
