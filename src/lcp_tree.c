@@ -3,10 +3,6 @@
 #include <string.h>
 #include <stdio.h>
 
-static void lcp_augment(lcp_node *node);
-#define RB_AUGMENT(x) lcp_augment(x)
-#include "tree.h"
-
 static inline int lcp_cmp(lcp_node *a, lcp_node *b)
 {
     return strcmp(a->str, b->str);
@@ -24,28 +20,26 @@ static size_t calc_lcp(const char *a, const char *b)
 
 static void lcp_augment(lcp_node *node)
 {
-    while (node) {
-        char *min_s = node->str;
-        char *max_s = node->str;
+    if (!node)
+        return;
 
-        if (RB_LEFT(node, link)) {
-            min_s = RB_LEFT(node, link)->min_str;
-        }
-        if (RB_RIGHT(node, link)) {
-            max_s = RB_RIGHT(node, link)->max_str;
-        }
+    char *min_s = node->str;
+    char *max_s = node->str;
 
-        size_t l = calc_lcp(min_s, max_s);
-
-        if (node->min_str == min_s && node->max_str == max_s && node->lcp == l)
-            break;
-
-        node->min_str = min_s;
-        node->max_str = max_s;
-        node->lcp = l;
-        node = RB_PARENT(node, link);
+    if (RB_LEFT(node, link)) {
+        min_s = RB_LEFT(node, link)->min_str;
     }
+    if (RB_RIGHT(node, link)) {
+        max_s = RB_RIGHT(node, link)->max_str;
+    }
+
+    node->min_str = min_s;
+    node->max_str = max_s;
+    node->lcp = calc_lcp(min_s, max_s);
 }
+
+#undef RB_AUGMENT
+#define RB_AUGMENT(x) lcp_augment(x)
 
 RB_GENERATE(_LCP, lcp_node, link, lcp_cmp)
 
@@ -67,7 +61,7 @@ int lcp_tree_add(lcp_tree *tree, lcp_node *node, const char *str)
 
     lcp_node *f = RB_INSERT(_LCP, &tree->rbt, node);
     if (f) {
-        return 1; /* Duplicate */
+        return 1; /* duplicate */
     }
     return 0;
 }
@@ -94,25 +88,9 @@ size_t lcp_tree_query(lcp_tree *tree)
     return root ? root->lcp : 0;
 }
 
-static void destroy_node(lcp_node *node)
-{
-    while (node) {
-        if (RB_LEFT(node, link)) {
-            lcp_node *l = RB_LEFT(node, link);
-            RB_LEFT(node, link) = RB_RIGHT(l, link);
-            RB_RIGHT(l, link) = node;
-            node = l;
-        } else {
-            lcp_node *r = RB_RIGHT(node, link);
-            node = r;
-        }
-    }
-}
-
 void lcp_tree_destroy(lcp_tree *tree)
 {
     if (tree) {
-        destroy_node(RB_ROOT(&tree->rbt));
         RB_INIT(&tree->rbt);
     }
 }

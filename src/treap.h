@@ -1,6 +1,7 @@
 #ifndef TREAP_H
 #define TREAP_H
 
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -36,7 +37,7 @@
     } while (0)
 #endif
 
-#define TREAP_ROTATE_LEFT(head, elm, tmp, field)                                                                                   \
+#define TREAP_ROTATE_LEFT_RAW(head, elm, tmp, field)                                                                               \
     do {                                                                                                                           \
         (tmp) = TREAP_RIGHT(elm, field);                                                                                           \
         if ((TREAP_RIGHT(elm, field) = TREAP_LEFT(tmp, field)) != NULL) {                                                          \
@@ -52,11 +53,9 @@
         }                                                                                                                          \
         TREAP_LEFT(tmp, field) = (elm);                                                                                            \
         TREAP_PARENT(elm, field) = (tmp);                                                                                          \
-        TREAP_AUGMENT(elm);                                                                                                        \
-        TREAP_AUGMENT(tmp);                                                                                                        \
     } while (0)
 
-#define TREAP_ROTATE_RIGHT(head, elm, tmp, field)                                                                                  \
+#define TREAP_ROTATE_RIGHT_RAW(head, elm, tmp, field)                                                                              \
     do {                                                                                                                           \
         (tmp) = TREAP_LEFT(elm, field);                                                                                            \
         if ((TREAP_LEFT(elm, field) = TREAP_RIGHT(tmp, field)) != NULL) {                                                          \
@@ -72,6 +71,18 @@
         }                                                                                                                          \
         TREAP_RIGHT(tmp, field) = (elm);                                                                                           \
         TREAP_PARENT(elm, field) = (tmp);                                                                                          \
+    } while (0)
+
+#define TREAP_ROTATE_LEFT(head, elm, tmp, field)                                                                                   \
+    do {                                                                                                                           \
+        TREAP_ROTATE_LEFT_RAW(head, elm, tmp, field);                                                                              \
+        TREAP_AUGMENT(elm);                                                                                                        \
+        TREAP_AUGMENT(tmp);                                                                                                        \
+    } while (0)
+
+#define TREAP_ROTATE_RIGHT(head, elm, tmp, field)                                                                                  \
+    do {                                                                                                                           \
+        TREAP_ROTATE_RIGHT_RAW(head, elm, tmp, field);                                                                             \
         TREAP_AUGMENT(elm);                                                                                                        \
         TREAP_AUGMENT(tmp);                                                                                                        \
     } while (0)
@@ -103,11 +114,6 @@
             TREAP_ROOT(head) = elm;                                                                                                \
         }                                                                                                                          \
         TREAP_AUGMENT(elm);                                                                                                        \
-        node = parent;                                                                                                             \
-        while (node != NULL) {                                                                                                     \
-            TREAP_AUGMENT(node);                                                                                                   \
-            node = TREAP_PARENT(node, field);                                                                                      \
-        }                                                                                                                          \
         node = elm;                                                                                                                \
         while (TREAP_PARENT(node, field) != NULL && TREAP_PRIO(node, field) > TREAP_PRIO(TREAP_PARENT(node, field), field)) {      \
             struct type *p = TREAP_PARENT(node, field);                                                                            \
@@ -118,6 +124,9 @@
                 TREAP_ROTATE_LEFT(head, p, tmp, field);                                                                            \
             }                                                                                                                      \
         }                                                                                                                          \
+        for (node = TREAP_PARENT(elm, field); node != NULL; node = TREAP_PARENT(node, field)) {                                    \
+            TREAP_AUGMENT(node);                                                                                                   \
+        }                                                                                                                          \
         return (NULL);                                                                                                             \
     }                                                                                                                              \
     struct type *name##_TREAP_REMOVE(struct name *head, struct type *elm)                                                          \
@@ -125,13 +134,13 @@
         struct type *tmp;                                                                                                          \
         while (TREAP_LEFT(elm, field) != NULL || TREAP_RIGHT(elm, field) != NULL) {                                                \
             if (TREAP_LEFT(elm, field) == NULL) {                                                                                  \
-                TREAP_ROTATE_LEFT(head, elm, tmp, field);                                                                          \
+                TREAP_ROTATE_LEFT_RAW(head, elm, tmp, field);                                                                      \
             } else if (TREAP_RIGHT(elm, field) == NULL) {                                                                          \
-                TREAP_ROTATE_RIGHT(head, elm, tmp, field);                                                                         \
+                TREAP_ROTATE_RIGHT_RAW(head, elm, tmp, field);                                                                     \
             } else if (TREAP_PRIO(TREAP_LEFT(elm, field), field) > TREAP_PRIO(TREAP_RIGHT(elm, field), field)) {                   \
-                TREAP_ROTATE_RIGHT(head, elm, tmp, field);                                                                         \
+                TREAP_ROTATE_RIGHT_RAW(head, elm, tmp, field);                                                                     \
             } else {                                                                                                               \
-                TREAP_ROTATE_LEFT(head, elm, tmp, field);                                                                          \
+                TREAP_ROTATE_LEFT_RAW(head, elm, tmp, field);                                                                      \
             }                                                                                                                      \
         }                                                                                                                          \
         struct type *parent = TREAP_PARENT(elm, field);                                                                            \
@@ -143,10 +152,8 @@
         } else {                                                                                                                   \
             TREAP_ROOT(head) = NULL;                                                                                               \
         }                                                                                                                          \
-        struct type *node = parent;                                                                                                \
-        while (node != NULL) {                                                                                                     \
+        for (struct type *node = parent; node != NULL; node = TREAP_PARENT(node, field)) {                                         \
             TREAP_AUGMENT(node);                                                                                                   \
-            node = TREAP_PARENT(node, field);                                                                                      \
         }                                                                                                                          \
         return (elm);                                                                                                              \
     }                                                                                                                              \
@@ -164,6 +171,63 @@
                 return (node);                                                                                                     \
         }                                                                                                                          \
         return (NULL);                                                                                                             \
+    }
+
+#define TREAP_GENERATE_IMPLICIT(name, type, field, size_field)                                                                     \
+    static inline void name##_augment(struct type *node)                                                                           \
+    {                                                                                                                              \
+        if (!node)                                                                                                                 \
+            return;                                                                                                                \
+        node->size_field = 1;                                                                                                      \
+        if (TREAP_LEFT(node, field))                                                                                               \
+            node->size_field += TREAP_LEFT(node, field)->size_field;                                                               \
+        if (TREAP_RIGHT(node, field))                                                                                              \
+            node->size_field += TREAP_RIGHT(node, field)->size_field;                                                              \
+    }                                                                                                                              \
+    static inline struct type *name##_merge(struct type *l, struct type *r)                                                        \
+    {                                                                                                                              \
+        if (!l)                                                                                                                    \
+            return r;                                                                                                              \
+        if (!r)                                                                                                                    \
+            return l;                                                                                                              \
+        if (TREAP_PRIO(l, field) > TREAP_PRIO(r, field)) {                                                                         \
+            struct type *merged_right = name##_merge(TREAP_RIGHT(l, field), r);                                                    \
+            TREAP_RIGHT(l, field) = merged_right;                                                                                  \
+            if (merged_right)                                                                                                      \
+                TREAP_PARENT(merged_right, field) = l;                                                                             \
+            name##_augment(l);                                                                                                     \
+            return l;                                                                                                              \
+        } else {                                                                                                                   \
+            struct type *merged_left = name##_merge(l, TREAP_LEFT(r, field));                                                      \
+            TREAP_LEFT(r, field) = merged_left;                                                                                    \
+            if (merged_left)                                                                                                       \
+                TREAP_PARENT(merged_left, field) = r;                                                                              \
+            name##_augment(r);                                                                                                     \
+            return r;                                                                                                              \
+        }                                                                                                                          \
+    }                                                                                                                              \
+    static inline void name##_split(struct type *node, size_t k, struct type **l, struct type **r)                                 \
+    {                                                                                                                              \
+        if (!node) {                                                                                                               \
+            *l = *r = NULL;                                                                                                        \
+            return;                                                                                                                \
+        }                                                                                                                          \
+        size_t left_sz = TREAP_LEFT(node, field) ? TREAP_LEFT(node, field)->size_field : 0;                                        \
+        if (left_sz >= k) {                                                                                                        \
+            name##_split(TREAP_LEFT(node, field), k, l, &TREAP_LEFT(node, field));                                                 \
+            if (TREAP_LEFT(node, field))                                                                                           \
+                TREAP_PARENT(TREAP_LEFT(node, field), field) = node;                                                               \
+            name##_augment(node);                                                                                                  \
+            *r = node;                                                                                                             \
+            TREAP_PARENT(*r, field) = NULL;                                                                                        \
+        } else {                                                                                                                   \
+            name##_split(TREAP_RIGHT(node, field), k - left_sz - 1, &TREAP_RIGHT(node, field), r);                                 \
+            if (TREAP_RIGHT(node, field))                                                                                          \
+                TREAP_PARENT(TREAP_RIGHT(node, field), field) = node;                                                              \
+            name##_augment(node);                                                                                                  \
+            *l = node;                                                                                                             \
+            TREAP_PARENT(*l, field) = NULL;                                                                                        \
+        }                                                                                                                          \
     }
 
 #define TREAP_INSERT(name, x, y) name##_TREAP_INSERT(x, y)

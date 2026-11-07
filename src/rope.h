@@ -1,5 +1,5 @@
-#ifndef TRUE_ROPE_H
-#define TRUE_ROPE_H
+#ifndef ROPE_H
+#define ROPE_H
 
 #include <stddef.h>
 #include <stdint.h>

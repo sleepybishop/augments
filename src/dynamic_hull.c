@@ -1,10 +1,9 @@
 #include "dynamic_hull.h"
+#include "hull_orientation.h"
 #include "prng.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
-
-#define EPSILON 1e-6
 
 static int dyn_hull_cmp(dyn_hull_node *a, dyn_hull_node *b)
 {
@@ -15,9 +14,9 @@ static int dyn_hull_cmp(dyn_hull_node *a, dyn_hull_node *b)
     return 0;
 }
 
-static double ccw(dyn_hull_node *a, dyn_hull_node *b, dyn_hull_node *c)
+static int ccw(dyn_hull_node *a, dyn_hull_node *b, dyn_hull_node *c)
 {
-    return (b->x - a->x) * (c->y - a->y) - (b->y - a->y) * (c->x - a->x);
+    return hull_orientation(a->x, a->y, b->x, b->y, c->x, c->y);
 }
 
 static dyn_hull_node *tangent_from_right(dyn_hull_node *curr, dyn_hull_node *q)
@@ -28,7 +27,7 @@ static dyn_hull_node *tangent_from_right(dyn_hull_node *curr, dyn_hull_node *q)
             return curr;
 
         if (curr->is_swallowed) {
-            if (ccw(curr->L_tangent, curr->R_tangent, q) > EPSILON) {
+            if (ccw(curr->L_tangent, curr->R_tangent, q) >= 0) {
                 best = curr->L_tangent;
                 curr = TREAP_LEFT(curr, link);
             } else {
@@ -36,10 +35,10 @@ static dyn_hull_node *tangent_from_right(dyn_hull_node *curr, dyn_hull_node *q)
                 curr = TREAP_RIGHT(curr, link);
             }
         } else {
-            if (TREAP_LEFT(curr, link) && ccw(curr->L_tangent, curr, q) > EPSILON) {
+            if (TREAP_LEFT(curr, link) && ccw(curr->L_tangent, curr, q) >= 0) {
                 best = curr->L_tangent;
                 curr = TREAP_LEFT(curr, link);
-            } else if (TREAP_RIGHT(curr, link) && ccw(curr, curr->R_tangent, q) <= EPSILON) {
+            } else if (TREAP_RIGHT(curr, link) && ccw(curr, curr->R_tangent, q) < 0) {
                 best = curr->R_tangent;
                 curr = TREAP_RIGHT(curr, link);
             } else {
@@ -58,7 +57,7 @@ static dyn_hull_node *tangent_from_left(dyn_hull_node *curr, dyn_hull_node *q)
             return curr;
 
         if (curr->is_swallowed) {
-            if (ccw(curr->L_tangent, curr->R_tangent, q) > EPSILON) {
+            if (ccw(curr->L_tangent, curr->R_tangent, q) >= 0) {
                 best = curr->R_tangent;
                 curr = TREAP_RIGHT(curr, link);
             } else {
@@ -66,10 +65,10 @@ static dyn_hull_node *tangent_from_left(dyn_hull_node *curr, dyn_hull_node *q)
                 curr = TREAP_LEFT(curr, link);
             }
         } else {
-            if (TREAP_RIGHT(curr, link) && ccw(curr, curr->R_tangent, q) > EPSILON) {
+            if (TREAP_RIGHT(curr, link) && ccw(curr, curr->R_tangent, q) >= 0) {
                 best = curr->R_tangent;
                 curr = TREAP_RIGHT(curr, link);
-            } else if (TREAP_LEFT(curr, link) && ccw(curr->L_tangent, curr, q) <= EPSILON) {
+            } else if (TREAP_LEFT(curr, link) && ccw(curr->L_tangent, curr, q) < 0) {
                 best = curr->L_tangent;
                 curr = TREAP_LEFT(curr, link);
             } else {
@@ -111,7 +110,6 @@ static void get_common_tangent(dyn_hull_node *L, dyn_hull_node *R, dyn_hull_node
 
 static void dyn_hull_augment(dyn_hull_node *node)
 {
-
     node->min_x_node = node;
     node->size = 1;
     if (TREAP_LEFT(node, link)) {
@@ -148,7 +146,7 @@ static void dyn_hull_augment(dyn_hull_node *node)
     dyn_hull_node *ta, *tb;
     get_common_tangent(TREAP_LEFT(node, link), TREAP_RIGHT(node, link), &ta, &tb);
 
-    if (ccw(ta, tb, node) <= EPSILON) {
+    if (ccw(ta, tb, node) <= 0) {
         node->is_swallowed = 1;
         node->L_tangent = ta;
         node->R_tangent = tb;
@@ -206,48 +204,27 @@ void dyn_hull_remove(dyn_hull_tree *tree, double x, double y)
 
 static void collect_hull(dyn_hull_node *node, dyn_hull_node *min_node, dyn_hull_node *max_node, FILE *stream)
 {
+    if (!node)
+        return;
 
-    double min_x = min_node ? min_node->x : -1e18;
-    double max_x = max_node ? max_node->x : 1e18;
+    double min_x = min_node ? min_node->x : -INFINITY;
+    double max_x = max_node ? max_node->x : INFINITY;
 
-    if (node->is_swallowed) {
-        if (node->L_tangent) {
-            dyn_hull_node *actual_max = (max_node && max_node->x < node->L_tangent->x) ? max_node : node->L_tangent;
-            if (min_x <= actual_max->x) {
-                collect_hull(TREAP_LEFT(node, link), min_node, actual_max, stream);
-            }
+    if (node->L_tangent) {
+        dyn_hull_node *actual_max = (max_node && max_node->x < node->L_tangent->x) ? max_node : node->L_tangent;
+        if (min_x <= actual_max->x) {
+            collect_hull(TREAP_LEFT(node, link), min_node, actual_max, stream);
         }
+    }
 
-        if (node->R_tangent) {
-            dyn_hull_node *actual_min = (min_node && min_node->x > node->R_tangent->x) ? min_node : node->R_tangent;
-            if (actual_min->x <= max_x) {
-                collect_hull(TREAP_RIGHT(node, link), actual_min, max_node, stream);
-            }
-        }
-    } else {
-        if (node->L_tangent) {
-            dyn_hull_node *actual_max = (max_node && max_node->x < node->L_tangent->x) ? max_node : node->L_tangent;
-            if (min_x <= actual_max->x) {
-                collect_hull(TREAP_LEFT(node, link), min_node, actual_max, stream);
-            }
-        }
+    if (!node->is_swallowed && node->x >= min_x && node->x <= max_x) {
+        fprintf(stream, "%.1f %.1f\n", node->x, node->y);
+    }
 
-        if (node->x >= min_x && node->x <= max_x) {
-            int skip = 0;
-            if (min_node && node->x == min_x && node != min_node)
-                skip = 1;
-            if (max_node && node->x == max_x && node != max_node)
-                skip = 1;
-            if (!skip) {
-                fprintf(stream, "%.1f %.1f\n", node->x, node->y);
-            }
-        }
-
-        if (node->R_tangent) {
-            dyn_hull_node *actual_min = (min_node && min_node->x > node->R_tangent->x) ? min_node : node->R_tangent;
-            if (actual_min->x <= max_x) {
-                collect_hull(TREAP_RIGHT(node, link), actual_min, max_node, stream);
-            }
+    if (node->R_tangent) {
+        dyn_hull_node *actual_min = (min_node && min_node->x > node->R_tangent->x) ? min_node : node->R_tangent;
+        if (actual_min->x <= max_x) {
+            collect_hull(TREAP_RIGHT(node, link), actual_min, max_node, stream);
         }
     }
 }
@@ -262,26 +239,10 @@ void dyn_hull_query(dyn_hull_tree *tree, FILE *stream)
     }
 }
 
-static void destroy_node(dyn_hull_node *node)
-{
-    while (node) {
-        if (TREAP_LEFT(node, link)) {
-            dyn_hull_node *l = TREAP_LEFT(node, link);
-            TREAP_LEFT(node, link) = TREAP_RIGHT(l, link);
-            TREAP_RIGHT(l, link) = node;
-            node = l;
-        } else {
-            dyn_hull_node *r = TREAP_RIGHT(node, link);
-            node = r;
-        }
-    }
-}
-
 void dyn_hull_destroy(dyn_hull_tree *tree)
 {
     if (!tree)
         return;
-    destroy_node(TREAP_ROOT(&tree->trt));
     TREAP_INIT(&tree->trt);
 }
 

@@ -1,28 +1,22 @@
 #ifndef LCP_TREE_H
 #define LCP_TREE_H
 
+#include "tree.h"
 #include <stddef.h>
 #include <stdio.h>
 
 typedef struct lcp_node {
-    struct _LCP_TREE {
-        struct lcp_node *rbe_left;
-        struct lcp_node *rbe_right;
-        struct lcp_node *rbe_parent;
-        int rbe_color;
-    } link;
+    RB_ENTRY(lcp_node) link;
     char *str;
 
-    /* Augmentation */
+    /* augmentation */
     char *min_str;
     char *max_str;
     size_t lcp;
 } lcp_node;
 
 typedef struct lcp_tree {
-    struct _LCP {
-        struct lcp_node *rbh_root;
-    } rbt;
+    RB_HEAD(_LCP, lcp_node) rbt;
 } lcp_tree;
 
 void lcp_tree_init(lcp_tree *tree);

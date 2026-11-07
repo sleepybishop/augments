@@ -23,7 +23,6 @@ typedef struct edge_map_node {
 TREAP_HEAD(edge_map_treap, edge_map_node);
 
 typedef struct euler_tour {
-    TREAP_HEAD(ett_treap, ett_node) trt;
     size_t max_vertices;
     ett_node **vertex_nodes;
     struct edge_map_treap edge_map;

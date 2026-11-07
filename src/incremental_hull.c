@@ -1,8 +1,7 @@
 #include "incremental_hull.h"
+#include "hull_orientation.h"
 #include <stdlib.h>
 #include <math.h>
-
-#define EPSILON 1e-6
 
 int inc_hull_cmp(inc_hull_node *a, inc_hull_node *b)
 {
@@ -26,14 +25,10 @@ void inc_hull_init(inc_hull_tree *tree)
         RB_INIT(&tree->rbt);
 }
 
-/* Returns > 0 if left turn (CCW), < 0 if right turn (CW), 0 if collinear */
-static double ccw(inc_hull_node *a, inc_hull_node *b, inc_hull_node *c)
+/* returns 1 if a->b->c is a left turn or collinear within relative tolerance */
+static int ccw_ge_zero(inc_hull_node *a, inc_hull_node *b, inc_hull_node *c)
 {
-    double ab_x = b->x - a->x;
-    double ab_y = b->y - a->y;
-    double ac_x = c->x - a->x;
-    double ac_y = c->y - a->y;
-    return ab_x * ac_y - ab_y * ac_x;
+    return hull_orientation(a->x, a->y, b->x, b->y, c->x, c->y) >= 0;
 }
 
 void inc_hull_insert(inc_hull_tree *tree, inc_hull_node *p, double x, double y)
@@ -57,44 +52,29 @@ void inc_hull_insert(inc_hull_tree *tree, inc_hull_node *p, double x, double y)
     inc_hull_node *L = RB_PREV(inc_hull_rb, &tree->rbt, p);
     inc_hull_node *R = RB_NEXT(inc_hull_rb, &tree->rbt, p);
 
-    /* If p is swallowed by the line L->R (meaning ccw > -EPSILON), remove p */
-    if (L && R && ccw(L, p, R) >= -EPSILON) {
+    /* if p is on or below the segment L->R, remove p */
+    if (L && R && ccw_ge_zero(L, p, R)) {
         inc_hull_rb_RB_REMOVE(&tree->rbt, p);
         return;
     }
 
-    /* Eliminate obsolete left neighbors */
+    /* eliminate obsolete left neighbors */
     while ((L = RB_PREV(inc_hull_rb, &tree->rbt, p)) != NULL) {
         inc_hull_node *L2 = RB_PREV(inc_hull_rb, &tree->rbt, L);
-        if (L2 && ccw(L2, L, p) >= -EPSILON) {
+        if (L2 && ccw_ge_zero(L2, L, p)) {
             inc_hull_rb_RB_REMOVE(&tree->rbt, L);
         } else {
             break;
         }
     }
 
-    /* Eliminate obsolete right neighbors */
+    /* eliminate obsolete right neighbors */
     while ((R = RB_NEXT(inc_hull_rb, &tree->rbt, p)) != NULL) {
         inc_hull_node *R2 = RB_NEXT(inc_hull_rb, &tree->rbt, R);
-        if (R2 && ccw(p, R, R2) >= -EPSILON) {
+        if (R2 && ccw_ge_zero(p, R, R2)) {
             inc_hull_rb_RB_REMOVE(&tree->rbt, R);
         } else {
             break;
-        }
-    }
-}
-
-static void destroy_node(inc_hull_node *node)
-{
-    while (node) {
-        if (RB_LEFT(node, link)) {
-            inc_hull_node *l = RB_LEFT(node, link);
-            RB_LEFT(node, link) = RB_RIGHT(l, link);
-            RB_RIGHT(l, link) = node;
-            node = l;
-        } else {
-            inc_hull_node *r = RB_RIGHT(node, link);
-            node = r;
         }
     }
 }
@@ -103,7 +83,6 @@ void inc_hull_destroy(inc_hull_tree *tree)
 {
     if (!tree)
         return;
-    destroy_node(RB_ROOT(&tree->rbt));
     RB_INIT(&tree->rbt);
 }
 

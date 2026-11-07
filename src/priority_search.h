@@ -6,18 +6,16 @@
 #include "tree.h"
 
 /*
- * Priority Search tree implementation.
- * Stores 2D points (x, y) ordered by x (as BST key).
- * Augments each node with the maximum y-coordinate in its subtree
- * and a pointer to the node holding that maximum.
- * Enables 3-sided range queries: [x_min, x_max] and y >= y_min.
+ * priority search tree implementation.
+ * stores 2D points (x, y) ordered by x (as BST key) and augments each node
+ * with the maximum y-coordinate in its subtree to support 3-sided queries:
+ * [x_min, x_max] and y >= y_min.
  */
 
 typedef struct ps_node {
     double x;
     double y;
     double max_y;
-    struct ps_node *max_y_node;
     RB_ENTRY(ps_node) link;
 } ps_node;
 

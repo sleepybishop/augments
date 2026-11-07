@@ -44,73 +44,9 @@ static void edge_map_remove_edge(euler_tour *et, int u, int v)
     }
 }
 
-/* --- EULER TOUR IMPLICIT TREAP --- */
+/* euler tour implicit treap */
 
-static void ett_augment(ett_node *node)
-{
-    if (!node)
-        return;
-    node->size = 1;
-    if (TREAP_LEFT(node, link))
-        node->size += TREAP_LEFT(node, link)->size;
-    if (TREAP_RIGHT(node, link))
-        node->size += TREAP_RIGHT(node, link)->size;
-}
-
-#undef TREAP_AUGMENT
-#define TREAP_AUGMENT(x) ett_augment(x)
-
-static ett_node *ett_merge(ett_node *l, ett_node *r)
-{
-    if (!l)
-        return r;
-    if (!r)
-        return l;
-
-    if (TREAP_PRIO(l, link) > TREAP_PRIO(r, link)) {
-        ett_node *merged_right = ett_merge(TREAP_RIGHT(l, link), r);
-        TREAP_RIGHT(l, link) = merged_right;
-        if (merged_right)
-            TREAP_PARENT(merged_right, link) = l;
-        ett_augment(l);
-        return l;
-    } else {
-        ett_node *merged_left = ett_merge(l, TREAP_LEFT(r, link));
-        TREAP_LEFT(r, link) = merged_left;
-        if (merged_left)
-            TREAP_PARENT(merged_left, link) = r;
-        ett_augment(r);
-        return r;
-    }
-}
-
-static void ett_split(ett_node *node, size_t k, ett_node **l, ett_node **r)
-{
-    if (!node) {
-        *l = *r = NULL;
-        return;
-    }
-
-    size_t left_sz = TREAP_LEFT(node, link) ? TREAP_LEFT(node, link)->size : 0;
-
-    if (left_sz >= k) {
-        ett_split(TREAP_LEFT(node, link), k, l, &TREAP_LEFT(node, link));
-        if (TREAP_LEFT(node, link))
-            TREAP_PARENT(TREAP_LEFT(node, link), link) = node;
-        ett_augment(node);
-        *r = node;
-        if (*r)
-            TREAP_PARENT(*r, link) = NULL;
-    } else {
-        ett_split(TREAP_RIGHT(node, link), k - left_sz - 1, &TREAP_RIGHT(node, link), r);
-        if (TREAP_RIGHT(node, link))
-            TREAP_PARENT(TREAP_RIGHT(node, link), link) = node;
-        ett_augment(node);
-        *l = node;
-        if (*l)
-            TREAP_PARENT(*l, link) = NULL;
-    }
-}
+TREAP_GENERATE_IMPLICIT(ett, ett_node, link, size)
 
 static void create_ett_node(euler_tour *et, ett_node *node, int u, int v)
 {
@@ -126,7 +62,6 @@ void euler_tour_init(euler_tour *et, size_t max_vertices, ett_node **vertex_node
     if (!et)
         return;
 
-    TREAP_INIT(&et->trt);
     TREAP_INIT(&et->edge_map);
     et->max_vertices = 0;
     et->vertex_nodes = NULL;
@@ -293,6 +228,10 @@ void euler_tour_graph(euler_tour *et, FILE *stream)
                 "edge [fontname=\"Monofur\", color=\"#cccccc\", arrowsize=\"0.80\", penwidth=\"2.0\", fontcolor=\"#cccccc\"];\n");
 
         ett_node **roots = malloc(et->max_vertices * sizeof(ett_node *));
+        if (!roots) {
+            fprintf(stream, "}\n");
+            return;
+        }
         size_t root_count = 0;
         for (size_t i = 0; i < et->max_vertices; i++) {
             ett_node *r = find_root(et->vertex_nodes[i]);

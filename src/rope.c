@@ -4,69 +4,7 @@
 #include "prng.h"
 #include <string.h>
 
-static void rope_augment(rope_node *node)
-{
-    node->size = 1;
-    if (TREAP_LEFT(node, link))
-        node->size += TREAP_LEFT(node, link)->size;
-    if (TREAP_RIGHT(node, link))
-        node->size += TREAP_RIGHT(node, link)->size;
-}
-
-#undef TREAP_AUGMENT
-#define TREAP_AUGMENT(x) rope_augment(x)
-
-static rope_node *rope_merge(rope_node *l, rope_node *r)
-{
-    if (!l)
-        return r;
-    if (!r)
-        return l;
-
-    if (TREAP_PRIO(l, link) > TREAP_PRIO(r, link)) {
-        rope_node *merged_right = rope_merge(TREAP_RIGHT(l, link), r);
-        TREAP_RIGHT(l, link) = merged_right;
-        if (merged_right)
-            TREAP_PARENT(merged_right, link) = l;
-        rope_augment(l);
-        return l;
-    } else {
-        rope_node *merged_left = rope_merge(l, TREAP_LEFT(r, link));
-        TREAP_LEFT(r, link) = merged_left;
-        if (merged_left)
-            TREAP_PARENT(merged_left, link) = r;
-        rope_augment(r);
-        return r;
-    }
-}
-
-static void rope_split(rope_node *node, size_t k, rope_node **l, rope_node **r)
-{
-    if (!node) {
-        *l = *r = NULL;
-        return;
-    }
-
-    size_t left_sz = TREAP_LEFT(node, link) ? TREAP_LEFT(node, link)->size : 0;
-
-    if (left_sz >= k) {
-        rope_split(TREAP_LEFT(node, link), k, l, &TREAP_LEFT(node, link));
-        if (TREAP_LEFT(node, link))
-            TREAP_PARENT(TREAP_LEFT(node, link), link) = node;
-        rope_augment(node);
-        *r = node;
-        if (*r)
-            TREAP_PARENT(*r, link) = NULL;
-    } else {
-        rope_split(TREAP_RIGHT(node, link), k - left_sz - 1, &TREAP_RIGHT(node, link), r);
-        if (TREAP_RIGHT(node, link))
-            TREAP_PARENT(TREAP_RIGHT(node, link), link) = node;
-        rope_augment(node);
-        *l = node;
-        if (*l)
-            TREAP_PARENT(*l, link) = NULL;
-    }
-}
+TREAP_GENERATE_IMPLICIT(rope, rope_node, link, size)
 
 void rope_init(rope *rope)
 {

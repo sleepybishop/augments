@@ -384,6 +384,7 @@ int main(void)
     for (int i = 0; i < lcp_nodes_idx; i++)
         free(lcp_nodes_buf[i].str);
     rope_destroy(&tropt);
+    euler_tour_destroy(&ett);
     inc_hull_destroy(&iht);
     dyn_hull_destroy(&dht);
 

@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include "interval_tree.h"
@@ -6,42 +7,32 @@ static int node_cmp(struct itree_node *a, struct itree_node *b)
 {
     if (a->low < b->low)
         return -1;
-    else if (a->low > b->low)
+    if (a->low > b->low)
         return 1;
-    else {
-        if (a->high > b->high)
-            return -1;
-        else if (a->high < b->high)
-            return 1;
-        else {
-            if (a->id < b->id)
-                return -1;
-            else if (a->id > b->id)
-                return 1;
-        }
-    }
+    if (a->high > b->high)
+        return -1;
+    if (a->high < b->high)
+        return 1;
+    if (a->id < b->id)
+        return -1;
+    if (a->id > b->id)
+        return 1;
     return 0;
 }
 
 static void augment_node(itree_node *node)
 {
-    while (node) {
-        itree_node *l = RB_LEFT(node, link);
-        itree_node *r = RB_RIGHT(node, link);
+    if (!node)
+        return;
 
-        size_t old_max = node->max;
-        node->max = node->high;
-        if (l && l->max > node->max)
-            node->max = l->max;
-        if (r && r->max > node->max)
-            node->max = r->max;
+    itree_node *l = RB_LEFT(node, link);
+    itree_node *r = RB_RIGHT(node, link);
 
-        /* Stop propagating early if the max didn't change */
-        if (node->max == old_max)
-            break;
-
-        node = RB_PARENT(node, link);
-    }
+    node->max = node->high;
+    if (l && l->max > node->max)
+        node->max = l->max;
+    if (r && r->max > node->max)
+        node->max = r->max;
 }
 
 #undef RB_AUGMENT
@@ -66,7 +57,7 @@ static void create_node(itree_node *n, size_t low, size_t high, size_t id)
 
 int interval_tree_add(itree *tree, itree_node *n, size_t low, size_t high, size_t id)
 {
-    if (!tree || !n || low > high)
+    if (!tree || !n || low > high || id == SIZE_MAX)
         return -1;
 
     create_node(n, low, high, id);
@@ -87,32 +78,21 @@ static void find_nodes_helper(itree_node *node, struct find_ctx *ctx)
     if (!node || ctx->stop)
         return;
 
-    /* Skip entire subtree if query low is greater than the max high of this subtree */
-    if (ctx->low > node->max)
+    size_t min_required_max = ctx->overlaps ? ctx->low : ctx->high;
+    if (node->max < min_required_max)
         return;
 
-    /* For containment, skip entire subtree if query high is greater than max high of subtree */
-    if (ctx->overlaps == 0 && ctx->high > node->max)
-        return;
-
-    /* Descend left only if it is possible to find matches (ctx->low <= left->max) */
-    if (RB_LEFT(node, link) && ctx->low <= RB_LEFT(node, link)->max) {
+    /* descend left only if matches are possible */
+    if (RB_LEFT(node, link) && RB_LEFT(node, link)->max >= min_required_max) {
         find_nodes_helper(RB_LEFT(node, link), ctx);
     }
 
     if (ctx->stop)
         return;
 
-    /* Check if current node matches */
-    int is_match = 0;
-    if (ctx->low >= node->low && ctx->high <= node->high) {
-        is_match = 1;
-    } else if (ctx->overlaps > 0) {
-        if ((ctx->low >= node->low && ctx->low <= node->high) || (ctx->high >= node->low && ctx->high <= node->high) ||
-            (ctx->low < node->low && ctx->high > node->high)) {
-            is_match = 1;
-        }
-    }
+    /* check if current node matches */
+    int is_match =
+        ctx->overlaps ? (ctx->low <= node->high && ctx->high >= node->low) : (node->low <= ctx->low && ctx->high <= node->high);
 
     if (is_match) {
         if (ctx->cb(node, ctx->arg) != 0) {
@@ -121,16 +101,11 @@ static void find_nodes_helper(itree_node *node, struct find_ctx *ctx)
         }
     }
 
-    /* Descend right only if it is possible to find matches */
+    /* descend right only if node->low does not exceed the upper search bound */
     if (RB_RIGHT(node, link)) {
-        if (ctx->overlaps > 0) {
-            if (ctx->high >= node->low) {
-                find_nodes_helper(RB_RIGHT(node, link), ctx);
-            }
-        } else {
-            if (ctx->low >= node->low) {
-                find_nodes_helper(RB_RIGHT(node, link), ctx);
-            }
+        size_t max_allowed_low = ctx->overlaps ? ctx->high : ctx->low;
+        if (node->low <= max_allowed_low) {
+            find_nodes_helper(RB_RIGHT(node, link), ctx);
         }
     }
 }
@@ -138,23 +113,20 @@ static void find_nodes_helper(itree_node *node, struct find_ctx *ctx)
 void interval_tree_find(itree *tree, size_t low, size_t high, int overlaps, itree_cb cb, void *arg)
 {
     if (tree && cb && low <= high) {
-        struct find_ctx ctx = {.low = low, .high = high, .overlaps = overlaps, .cb = cb, .arg = arg, .stop = 0};
+        struct find_ctx ctx = {.low = low, .high = high, .overlaps = overlaps != 0, .cb = cb, .arg = arg, .stop = 0};
         find_nodes_helper(RB_ROOT(&tree->rbt), &ctx);
     }
 }
 
 int interval_tree_remove(itree *tree, size_t low, size_t high, size_t id)
 {
-    /*
-     * In this implementation, we remove the specific node with (low, high, id).
-     * If id is (size_t)-1, we remove all matching nodes.
-     */
+    /* remove specific node with (low, high, id), or all matching bounds when id is SIZE_MAX */
     if (!tree || low > high)
         return 0;
 
-    itree_node search = {.low = low, .high = high, .id = id == (size_t)-1 ? 0 : id};
+    itree_node search = {.low = low, .high = high, .id = id == SIZE_MAX ? 0 : id};
     itree_node *node = RB_NFIND(_INTERVAL_TREE, &tree->rbt, &search);
-    if (id != (size_t)-1) {
+    if (id != SIZE_MAX) {
         if (!node || node_cmp(node, &search) != 0)
             return 0;
         RB_REMOVE(_INTERVAL_TREE, &tree->rbt, node);
@@ -171,40 +143,23 @@ int interval_tree_remove(itree *tree, size_t low, size_t high, size_t id)
     return removed;
 }
 
-static void destroy_node(itree_node *node)
-{
-    while (node) {
-        if (RB_LEFT(node, link)) {
-            itree_node *l = RB_LEFT(node, link);
-            RB_LEFT(node, link) = RB_RIGHT(l, link);
-            RB_RIGHT(l, link) = node;
-            node = l;
-        } else {
-            itree_node *r = RB_RIGHT(node, link);
-            node = r;
-        }
-    }
-}
-
 void interval_tree_destroy(itree *tree)
 {
     if (tree) {
-        destroy_node(RB_ROOT(&tree->rbt));
         RB_INIT(&tree->rbt);
     }
 }
 
-static int graph_node(itree_node *node, FILE *stream)
+static void graph_node(itree_node *node, FILE *stream)
 {
-    fprintf(stream, "  \"node%zu\" [fillcolor=\"%s\", label=\"{{ node: %zu} | {%zu | %zu | {%zu} }}\"];\n", node->id,
+    fprintf(stream, "  \"node%p\" [fillcolor=\"%s\", label=\"{{ node: %zu} | {%zu | %zu | {%zu} }}\"];\n", (void *)node,
             RB_COLOR(node, link) == RB_BLACK ? "#000000" : "#aa0000", node->id, node->low, node->high, node->max);
     if (RB_LEFT(node, link)) {
-        fprintf(stream, "  \"node%zu\" -> \"node%zu\" [label=\"L\"];\n", node->id, RB_LEFT(node, link)->id);
+        fprintf(stream, "  \"node%p\" -> \"node%p\" [label=\"L\"];\n", (void *)node, (void *)RB_LEFT(node, link));
     }
     if (RB_RIGHT(node, link)) {
-        fprintf(stream, "  \"node%zu\" -> \"node%zu\" [label=\"R\"];\n", node->id, RB_RIGHT(node, link)->id);
+        fprintf(stream, "  \"node%p\" -> \"node%p\" [label=\"R\"];\n", (void *)node, (void *)RB_RIGHT(node, link));
     }
-    return 0;
 }
 
 void interval_tree_graph(itree *tree, FILE *stream)

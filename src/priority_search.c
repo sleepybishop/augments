@@ -1,7 +1,7 @@
-#include <string.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <math.h>
+#include <string.h>
 #include "priority_search.h"
 
 static int node_cmp(struct ps_node *a, struct ps_node *b)
@@ -19,24 +19,17 @@ static int node_cmp(struct ps_node *a, struct ps_node *b)
 
 static void augment_node(ps_node *node)
 {
-    while (node) {
-        ps_node *l = RB_LEFT(node, link);
-        ps_node *r = RB_RIGHT(node, link);
+    if (!node)
+        return;
 
-        node->max_y = node->y;
-        node->max_y_node = node;
+    ps_node *l = RB_LEFT(node, link);
+    ps_node *r = RB_RIGHT(node, link);
 
-        if (l && l->max_y > node->max_y) {
-            node->max_y = l->max_y;
-            node->max_y_node = l->max_y_node;
-        }
-        if (r && r->max_y > node->max_y) {
-            node->max_y = r->max_y;
-            node->max_y_node = r->max_y_node;
-        }
-
-        node = RB_PARENT(node, link);
-    }
+    node->max_y = node->y;
+    if (l && l->max_y > node->max_y)
+        node->max_y = l->max_y;
+    if (r && r->max_y > node->max_y)
+        node->max_y = r->max_y;
 }
 
 #undef RB_AUGMENT
@@ -56,7 +49,6 @@ static void create_node(ps_node *n, double x, double y)
     n->x = x;
     n->y = y;
     n->max_y = y;
-    n->max_y_node = n;
 }
 
 int ps_tree_add(ps_tree *tree, ps_node *n, double x, double y)
@@ -66,7 +58,7 @@ int ps_tree_add(ps_tree *tree, ps_node *n, double x, double y)
     create_node(n, x, y);
     ps_node *f = RB_INSERT(_PS_TREE, &tree->rbt, n);
     if (f) {
-        return 1; /* Duplicate */
+        return 1; /* duplicate */
     }
     return 0;
 }
@@ -92,24 +84,21 @@ int ps_tree_remove(ps_tree *tree, double x, double y)
 
 static void ps_query_helper(ps_node *node, double x_min, double x_max, double y_min, ps_cb cb, void *arg)
 {
-    if (!node)
+    if (!node || node->max_y < y_min)
         return;
 
-    /* If the maximum y in this subtree is less than y_min, prune */
-    if (node->max_y < y_min)
-        return;
+    /* prune left subtree if all its keys are strictly less than x_min or its max_y is too small */
+    if (node->x >= x_min && RB_LEFT(node, link) && RB_LEFT(node, link)->max_y >= y_min) {
+        ps_query_helper(RB_LEFT(node, link), x_min, x_max, y_min, cb, arg);
+    }
 
-    /* If the current node itself matches the 3-sided query, report it */
+    /* report current node if it matches the 3-sided query */
     if (node->x >= x_min && node->x <= x_max && node->y >= y_min) {
         cb(node, arg);
     }
 
-    /* Prune left subtree if all its keys are strictly less than x_min */
-    if (node->x >= x_min) {
-        ps_query_helper(RB_LEFT(node, link), x_min, x_max, y_min, cb, arg);
-    }
-    /* Prune right subtree if all its keys are strictly greater than x_max */
-    if (node->x <= x_max) {
+    /* prune right subtree if all its keys are strictly greater than x_max or its max_y is too small */
+    if (node->x <= x_max && RB_RIGHT(node, link) && RB_RIGHT(node, link)->max_y >= y_min) {
         ps_query_helper(RB_RIGHT(node, link), x_min, x_max, y_min, cb, arg);
     }
 }
@@ -121,25 +110,9 @@ void ps_tree_query(ps_tree *tree, double x_min, double x_max, double y_min, ps_c
     }
 }
 
-static void destroy_node(ps_node *node)
-{
-    while (node) {
-        if (RB_LEFT(node, link)) {
-            ps_node *l = RB_LEFT(node, link);
-            RB_LEFT(node, link) = RB_RIGHT(l, link);
-            RB_RIGHT(l, link) = node;
-            node = l;
-        } else {
-            ps_node *r = RB_RIGHT(node, link);
-            node = r;
-        }
-    }
-}
-
 void ps_tree_destroy(ps_tree *tree)
 {
     if (tree) {
-        destroy_node(RB_ROOT(&tree->rbt));
         RB_INIT(&tree->rbt);
     }
 }

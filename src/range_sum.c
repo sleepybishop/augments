@@ -1,6 +1,7 @@
-#include <string.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "range_sum.h"
 
 static int node_cmp(struct sum_node *a, struct sum_node *b)
@@ -14,13 +15,12 @@ static int node_cmp(struct sum_node *a, struct sum_node *b)
 
 static void augment_node(sum_node *node)
 {
-    while (node) {
-        sum_node *l = RB_LEFT(node, link);
-        sum_node *r = RB_RIGHT(node, link);
+    if (!node)
+        return;
 
-        node->sum = node->val + (l ? l->sum : 0.0) + (r ? r->sum : 0.0);
-        node = RB_PARENT(node, link);
-    }
+    sum_node *l = RB_LEFT(node, link);
+    sum_node *r = RB_RIGHT(node, link);
+    node->sum = node->val + (l ? l->sum : 0.0) + (r ? r->sum : 0.0);
 }
 
 #undef RB_AUGMENT
@@ -44,12 +44,12 @@ static void create_node(sum_node *n, int key, double val)
 
 int sum_tree_add(sum_tree *tree, sum_node *n, int key, double val)
 {
-    if (!tree || !n)
+    if (!tree || !n || !isfinite(val))
         return -1;
     create_node(n, key, val);
     sum_node *f = RB_INSERT(_SUM_TREE, &tree->rbt, n);
     if (f) {
-        return 1; /* Duplicate */
+        return 1; /* duplicate */
     }
     return 0;
 }
@@ -75,55 +75,51 @@ int sum_tree_remove(sum_tree *tree, int key)
 
 void sum_tree_update(sum_tree *tree, int key, double new_val)
 {
-    if (!tree)
+    if (!tree || !isfinite(new_val))
         return;
     sum_node *n = sum_tree_find(tree, key);
     if (n) {
         n->val = new_val;
-        augment_node(n);
-    }
-}
-
-static double sum_less_than_or_equal(sum_node *node, int key)
-{
-    double total = 0.0;
-    while (node) {
-        if (node->key <= key) {
-            total += node->val;
-            if (RB_LEFT(node, link)) {
-                total += RB_LEFT(node, link)->sum;
-            }
-            node = RB_RIGHT(node, link);
-        } else {
-            node = RB_LEFT(node, link);
+        for (sum_node *curr = n; curr != NULL; curr = RB_PARENT(curr, link)) {
+            augment_node(curr);
         }
     }
-    return total;
-}
-
-static double sum_less_than(sum_node *node, int key)
-{
-    double total = 0.0;
-    while (node) {
-        if (node->key < key) {
-            total += node->val;
-            if (RB_LEFT(node, link))
-                total += RB_LEFT(node, link)->sum;
-            node = RB_RIGHT(node, link);
-        } else {
-            node = RB_LEFT(node, link);
-        }
-    }
-    return total;
 }
 
 double sum_tree_query(sum_tree *tree, int low_key, int high_key)
 {
-    if (!tree)
+    if (!tree || low_key > high_key)
         return 0.0;
-    if (low_key > high_key)
+
+    sum_node *curr = RB_ROOT(&tree->rbt);
+    while (curr && (curr->key < low_key || curr->key > high_key)) {
+        curr = (curr->key < low_key) ? RB_RIGHT(curr, link) : RB_LEFT(curr, link);
+    }
+    if (!curr)
         return 0.0;
-    return sum_less_than_or_equal(RB_ROOT(&tree->rbt), high_key) - sum_less_than(RB_ROOT(&tree->rbt), low_key);
+
+    double total = curr->val;
+    for (sum_node *u = RB_LEFT(curr, link); u != NULL;) {
+        if (u->key >= low_key) {
+            total += u->val;
+            if (RB_RIGHT(u, link))
+                total += RB_RIGHT(u, link)->sum;
+            u = RB_LEFT(u, link);
+        } else {
+            u = RB_RIGHT(u, link);
+        }
+    }
+    for (sum_node *u = RB_RIGHT(curr, link); u != NULL;) {
+        if (u->key <= high_key) {
+            total += u->val;
+            if (RB_LEFT(u, link))
+                total += RB_LEFT(u, link)->sum;
+            u = RB_RIGHT(u, link);
+        } else {
+            u = RB_LEFT(u, link);
+        }
+    }
+    return total;
 }
 
 void sum_tree_destroy(sum_tree *tree)

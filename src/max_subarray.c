@@ -1,12 +1,61 @@
-#include <string.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <math.h>
+#include <string.h>
 #include "max_subarray.h"
 
 #ifndef INFINITY
 #define INFINITY (1.0 / 0.0)
 #endif
+
+typedef struct sub_metrics {
+    double sum;
+    double max_prefix;
+    double max_suffix;
+    double max_sub;
+    int is_empty;
+} sub_metrics;
+
+static sub_metrics empty_metrics(void)
+{
+    sub_metrics m = {.sum = 0.0, .max_prefix = -INFINITY, .max_suffix = -INFINITY, .max_sub = -INFINITY, .is_empty = 1};
+    return m;
+}
+
+static sub_metrics single_metrics(double val)
+{
+    sub_metrics m = {.sum = val, .max_prefix = val, .max_suffix = val, .max_sub = val, .is_empty = 0};
+    return m;
+}
+
+static sub_metrics node_subtree_metrics(const sub_node *n)
+{
+    if (!n)
+        return empty_metrics();
+    sub_metrics m = {.sum = n->sum, .max_prefix = n->max_prefix, .max_suffix = n->max_suffix, .max_sub = n->max_sub, .is_empty = 0};
+    return m;
+}
+
+static sub_metrics combine_metrics(sub_metrics l, sub_metrics r)
+{
+    if (l.is_empty)
+        return r;
+    if (r.is_empty)
+        return l;
+
+    sub_metrics res;
+    res.is_empty = 0;
+    res.sum = l.sum + r.sum;
+    res.max_prefix = (l.sum + r.max_prefix > l.max_prefix) ? (l.sum + r.max_prefix) : l.max_prefix;
+    res.max_suffix = (l.max_suffix + r.sum > r.max_suffix) ? (l.max_suffix + r.sum) : r.max_suffix;
+
+    double max_s = (l.max_sub > r.max_sub) ? l.max_sub : r.max_sub;
+    double cross = l.max_suffix + r.max_prefix;
+    if (cross > max_s)
+        max_s = cross;
+    res.max_sub = max_s;
+    return res;
+}
 
 static int node_cmp(struct sub_node *a, struct sub_node *b)
 {
@@ -19,51 +68,18 @@ static int node_cmp(struct sub_node *a, struct sub_node *b)
 
 static void augment_node(sub_node *node)
 {
-    while (node) {
-        sub_node *l = RB_LEFT(node, link);
-        sub_node *r = RB_RIGHT(node, link);
+    if (!node)
+        return;
 
-        node->sum = node->val + (l ? l->sum : 0.0) + (r ? r->sum : 0.0);
+    sub_metrics l = node_subtree_metrics(RB_LEFT(node, link));
+    sub_metrics m = single_metrics(node->val);
+    sub_metrics r = node_subtree_metrics(RB_RIGHT(node, link));
+    sub_metrics tot = combine_metrics(combine_metrics(l, m), r);
 
-        /* Max prefix */
-        double l_pref = l ? l->max_prefix : -INFINITY;
-        double l_sum_mid = (l ? l->sum : 0.0) + node->val;
-        double l_sum_mid_r = (l ? l->sum : 0.0) + node->val + (r ? r->max_prefix : 0.0);
-
-        node->max_prefix = l_pref;
-        if (l_sum_mid > node->max_prefix)
-            node->max_prefix = l_sum_mid;
-        if (r && l_sum_mid_r > node->max_prefix)
-            node->max_prefix = l_sum_mid_r;
-
-        /* Max suffix */
-        double r_suff = r ? r->max_suffix : -INFINITY;
-        double r_sum_mid = node->val + (r ? r->sum : 0.0);
-        double r_sum_mid_l = (l ? l->max_suffix : 0.0) + node->val + (r ? r->sum : 0.0);
-
-        node->max_suffix = r_suff;
-        if (r_sum_mid > node->max_suffix)
-            node->max_suffix = r_sum_mid;
-        if (l && r_sum_mid_l > node->max_suffix)
-            node->max_suffix = r_sum_mid_l;
-
-        /* Max subarray sum */
-        double max_s = node->val;
-        if (l && l->max_sub > max_s)
-            max_s = l->max_sub;
-        if (r && r->max_sub > max_s)
-            max_s = r->max_sub;
-
-        double l_suff_part = (l && l->max_suffix > 0.0) ? l->max_suffix : 0.0;
-        double r_pref_part = (r && r->max_prefix > 0.0) ? r->max_prefix : 0.0;
-        double cross = l_suff_part + node->val + r_pref_part;
-        if (cross > max_s)
-            max_s = cross;
-
-        node->max_sub = max_s;
-
-        node = RB_PARENT(node, link);
-    }
+    node->sum = tot.sum;
+    node->max_prefix = tot.max_prefix;
+    node->max_suffix = tot.max_suffix;
+    node->max_sub = tot.max_sub;
 }
 
 #undef RB_AUGMENT
@@ -90,12 +106,12 @@ static void create_node(sub_node *n, int key, double val)
 
 int sub_tree_add(sub_tree *tree, sub_node *n, int key, double val)
 {
-    if (!tree || !n)
+    if (!tree || !n || !isfinite(val))
         return -1;
     create_node(n, key, val);
     sub_node *f = RB_INSERT(_SUB_TREE, &tree->rbt, n);
     if (f) {
-        return 1; /* Duplicate */
+        return 1; /* duplicate */
     }
     return 0;
 }
@@ -121,165 +137,58 @@ int sub_tree_remove(sub_tree *tree, int key)
 
 void sub_tree_update(sub_tree *tree, int key, double new_val)
 {
-    if (!tree)
+    if (!tree || !isfinite(new_val))
         return;
     sub_node *n = sub_tree_find(tree, key);
     if (n) {
         n->val = new_val;
-        augment_node(n);
-    }
-}
-
-typedef struct sub_metrics {
-    double sum;
-    double max_prefix;
-    double max_suffix;
-    double max_sub;
-    int is_empty;
-} sub_metrics;
-
-static sub_metrics merge_metrics(sub_metrics L, double mid_val, int mid_in_range, sub_metrics R)
-{
-    sub_metrics res;
-    res.is_empty = 0;
-
-    if (L.is_empty && R.is_empty && !mid_in_range) {
-        res.is_empty = 1;
-        res.sum = 0.0;
-        res.max_prefix = -INFINITY;
-        res.max_suffix = -INFINITY;
-        res.max_sub = -INFINITY;
-        return res;
-    }
-
-    res.sum = (L.is_empty ? 0.0 : L.sum) + (mid_in_range ? mid_val : 0.0) + (R.is_empty ? 0.0 : R.sum);
-
-    /* Max prefix */
-    double max_pref = -INFINITY;
-    if (!L.is_empty) {
-        if (L.max_prefix > max_pref)
-            max_pref = L.max_prefix;
-    }
-    if (mid_in_range) {
-        double val = (L.is_empty ? 0.0 : L.sum) + mid_val;
-        if (val > max_pref)
-            max_pref = val;
-        if (!R.is_empty) {
-            double val2 = (L.is_empty ? 0.0 : L.sum) + mid_val + R.max_prefix;
-            if (val2 > max_pref)
-                max_pref = val2;
-        }
-    } else {
-        if (L.is_empty && !R.is_empty) {
-            if (R.max_prefix > max_pref)
-                max_pref = R.max_prefix;
+        for (sub_node *curr = n; curr != NULL; curr = RB_PARENT(curr, link)) {
+            augment_node(curr);
         }
     }
-    res.max_prefix = max_pref;
-
-    /* Max suffix */
-    double max_suff = -INFINITY;
-    if (!R.is_empty) {
-        if (R.max_suffix > max_suff)
-            max_suff = R.max_suffix;
-    }
-    if (mid_in_range) {
-        double val = mid_val + (R.is_empty ? 0.0 : R.sum);
-        if (val > max_suff)
-            max_suff = val;
-        if (!L.is_empty) {
-            double val2 = L.max_suffix + mid_val + (R.is_empty ? 0.0 : R.sum);
-            if (val2 > max_suff)
-                max_suff = val2;
-        }
-    } else {
-        if (R.is_empty && !L.is_empty) {
-            if (L.max_suffix > max_suff)
-                max_suff = L.max_suffix;
-        }
-    }
-    res.max_suffix = max_suff;
-
-    /* Max subarray sum */
-    double max_s = -INFINITY;
-    if (!L.is_empty && L.max_sub > max_s)
-        max_s = L.max_sub;
-    if (!R.is_empty && R.max_sub > max_s)
-        max_s = R.max_sub;
-    if (mid_in_range) {
-        double left_part = 0.0;
-        if (!L.is_empty && L.max_suffix > 0.0)
-            left_part = L.max_suffix;
-        double right_part = 0.0;
-        if (!R.is_empty && R.max_prefix > 0.0)
-            right_part = R.max_prefix;
-        double cross = left_part + mid_val + right_part;
-        if (cross > max_s)
-            max_s = cross;
-    }
-    res.max_sub = max_s;
-
-    return res;
-}
-
-static sub_metrics sub_query_helper(sub_node *node, int L, int R, double sub_L, double sub_R)
-{
-    sub_metrics empty = {.is_empty = 1, .sum = 0.0, .max_prefix = -INFINITY, .max_suffix = -INFINITY, .max_sub = -INFINITY};
-    if (!node)
-        return empty;
-
-    /* Completely outside */
-    if (sub_R < L || sub_L > R)
-        return empty;
-
-    /* Completely inside */
-    if (sub_L >= L && sub_R <= R) {
-        sub_metrics res = {.sum = node->sum,
-                           .max_prefix = node->max_prefix,
-                           .max_suffix = node->max_suffix,
-                           .max_sub = node->max_sub,
-                           .is_empty = 0};
-        return res;
-    }
-
-    /* Partially overlapping */
-    int mid_in_range = (node->key >= L && node->key <= R);
-
-    sub_metrics left_res = sub_query_helper(RB_LEFT(node, link), L, R, sub_L, (double)node->key);
-    sub_metrics right_res = sub_query_helper(RB_RIGHT(node, link), L, R, (double)node->key, sub_R);
-
-    return merge_metrics(left_res, node->val, mid_in_range, right_res);
 }
 
 double sub_tree_query(sub_tree *tree, int low_key, int high_key)
 {
-    if (!tree)
+    if (!tree || low_key > high_key)
         return -INFINITY;
-    if (low_key > high_key)
-        return -INFINITY;
-    sub_metrics res = sub_query_helper(RB_ROOT(&tree->rbt), low_key, high_key, -INFINITY, INFINITY);
-    return res.max_sub;
-}
 
-static void destroy_node(sub_node *node)
-{
-    while (node) {
-        if (RB_LEFT(node, link)) {
-            sub_node *l = RB_LEFT(node, link);
-            RB_LEFT(node, link) = RB_RIGHT(l, link);
-            RB_RIGHT(l, link) = node;
-            node = l;
+    sub_node *curr = RB_ROOT(&tree->rbt);
+    while (curr && (curr->key < low_key || curr->key > high_key)) {
+        curr = (curr->key < low_key) ? RB_RIGHT(curr, link) : RB_LEFT(curr, link);
+    }
+    if (!curr)
+        return -INFINITY;
+
+    sub_metrics left_acc = empty_metrics();
+    for (sub_node *u = RB_LEFT(curr, link); u != NULL;) {
+        if (u->key >= low_key) {
+            sub_metrics u_and_right = combine_metrics(single_metrics(u->val), node_subtree_metrics(RB_RIGHT(u, link)));
+            left_acc = combine_metrics(u_and_right, left_acc);
+            u = RB_LEFT(u, link);
         } else {
-            sub_node *r = RB_RIGHT(node, link);
-            node = r;
+            u = RB_RIGHT(u, link);
         }
     }
+
+    sub_metrics right_acc = empty_metrics();
+    for (sub_node *u = RB_RIGHT(curr, link); u != NULL;) {
+        if (u->key <= high_key) {
+            sub_metrics left_and_u = combine_metrics(node_subtree_metrics(RB_LEFT(u, link)), single_metrics(u->val));
+            right_acc = combine_metrics(right_acc, left_and_u);
+            u = RB_RIGHT(u, link);
+        } else {
+            u = RB_LEFT(u, link);
+        }
+    }
+
+    sub_metrics res = combine_metrics(combine_metrics(left_acc, single_metrics(curr->val)), right_acc);
+    return res.max_sub;
 }
 
 void sub_tree_destroy(sub_tree *tree)
 {
     if (tree) {
-        destroy_node(RB_ROOT(&tree->rbt));
         RB_INIT(&tree->rbt);
     }
 }

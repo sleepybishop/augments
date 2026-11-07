@@ -6,4 +6,6 @@ main
 *.swp
 t/util/test_helper
 t/api_regression
+t/hull_regression
+ideas/
 images/

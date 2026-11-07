@@ -1,30 +1,23 @@
 #ifndef HASHTREE_H
 #define HASHTREE_H
 
+#include "tree.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 
 typedef struct hash_tree_node {
-    struct _HASHTREE_TREE {
-        struct hash_tree_node *rbe_left;
-        struct hash_tree_node *rbe_right;
-        struct hash_tree_node *rbe_parent;
-        int rbe_color;
-    } link;
+    RB_ENTRY(hash_tree_node) link;
     size_t key;
     char val;
 
-    /* Augmentation fields */
-    size_t size;
+    /* augmentation fields */
     uint64_t hash;
     uint64_t b_pow;
 } hash_tree_node;
 
 typedef struct hash_tree_tree {
-    struct _HASHTREE {
-        struct hash_tree_node *rbh_root;
-    } rbt;
+    RB_HEAD(_HASHTREE, hash_tree_node) rbt;
 } hash_tree_tree;
 
 void hash_tree_init(hash_tree_tree *tree);
