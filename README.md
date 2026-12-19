@@ -2,58 +2,59 @@
 
 [![CI](https://github.com/sleepybishop/augments/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sleepybishop/augments/actions/workflows/ci.yml)
 
-Augmenting a small dependable data structure with logic to address a more complex use case is a pattern I've used to great effect in my career.
-It's a relic from a different time now that you can pull libraries with every corner of the internet via a package manager.
+Augmenting a small, dependable data structure to handle a more complex problem is a pattern I've used to great effect throughout my career. It feels like a relic from another time now that a package manager can pull libraries from every corner of the internet.
 
-The code here implements a modular C library containing **12 advanced tree augmentations** built on two intrusive tree templates:
-1. **Red-Black Trees ([src/tree.h](file:///home/joe/src/sleepybishop/augments/src/tree.h))**: Upgraded OpenBSD Red-Black tree macro library.
-2. **Treaps ([src/treap.h](file:///home/joe/src/sleepybishop/augments/src/treap.h))**: BSD-style randomized binary search tree template supporting split and merge.
+This repository is a modular C11 library of **12 augmented search trees** built on two intrusive macro templates:
 
-Red-black-tree operations have worst-case $O(\log n)$ balancing, while treap operations have expected $O(\log n)$ height. Query and update bounds vary by augmentation: reporting queries are output-sensitive, incremental-hull updates are amortized, and the dynamic-hull bridge calculation can be linear in a subtree in the worst case.
+1. **Red-black trees ([src/tree.h](src/tree.h))**: Adapted from OpenBSD's red-black tree macro library, with augmentation hooks maintained across updates and rotations.
+2. **Treaps ([src/treap.h](src/treap.h))**: A BSD-style randomized binary search tree template supporting split and merge.
+
+Red-black trees guarantee $O(\log n)$ height in the worst case, while treaps achieve $O(\log n)$ height in expectation. Actual query and update bounds vary by module: range-reporting queries are output-sensitive, incremental-hull updates are amortized, and dynamic-hull bridge computation can be linear in the subtree size in the worst case.
 
 ---
 
-## Tree Derivation Map
+## Modules
 
-Below is a map of the base tree templates in the library and the modules derived by augmenting them:
+### Red-Black Tree Augmentations (`src/tree.h`)
 
-### 1. Base Red-Black Tree Template (`tree.h`)
+- **[Interval Tree](src/interval_tree.h)**: Tracks the maximum high endpoint (`max`) in each subtree for interval overlap and containment queries.
+- **[Order-Statistic Tree](src/order_statistic.h)**: Tracks subtree node counts (`size`) for rank and order-selection queries.
+- **[Range Sum Tree](src/range_sum.h)**: Tracks subtree value totals (`sum`) for dynamic range-sum queries and point updates.
+- **[Range Minimum Tree](src/range_min.h)**: Tracks subtree minimums (`min_val`) for dynamic range minimum queries (RMQ) and point updates.
+- **[Priority Search Tree](src/priority_search.h)**: Stores 2D points `(x, y)` ordered by `x` and tracks each subtree's maximum `y` (`max_y`) for 3-sided range queries (`[x_min, x_max]` with `y >= y_min`).
+- **[Max Subarray Sum Tree](src/max_subarray.h)**: Tracks each subtree's `sum`, `max_prefix`, `max_suffix`, and `max_sub` to answer dynamic range maximum subarray sum queries.
+- **[Hash Tree](src/hash_tree.h)**: Maintains a rolling hash of the full in-order sequence of stored values.
+- **[LCP Tree](src/lcp_tree.h)**: Tracks the longest common prefix length across all stored string keys.
+- **[Incremental Convex Hull](src/incremental_hull.h)**: Maintains the upper boundary of a 2D convex hull under point insertions, retaining only the highest point for each `x`-coordinate.
 
-*   **[Interval Tree](file:///home/joe/src/sleepybishop/augments/src/interval_tree.h)** (`ITREE`): Augments the tree with a `max` field representing the maximum high endpoint in the subtree, enabling optimal range overlap and containment searches.
-*   **[Order-Statistic Tree](file:///home/joe/src/sleepybishop/augments/src/order_statistic.h)** (`OSTREE`): Augments the tree with a `size` field representing the number of nodes in the subtree, enabling rank and selection queries.
-*   **[Range Sum Tree](file:///home/joe/src/sleepybishop/augments/src/range_sum.h)** (`SUMTREE`): Augments the tree with a `sum` field representing the sum of node values in the subtree, enabling dynamic prefix and range sum queries.
-*   **[Range Minimum Tree](file:///home/joe/src/sleepybishop/augments/src/range_min.h)** (`MINTREE`): Augments the tree with a `min_val` field representing the minimum value in the subtree, enabling dynamic range minimum queries (RMQ).
-*   **[Priority Search Tree](file:///home/joe/src/sleepybishop/augments/src/priority_search.h)** (`PSTREE`): Stores 2D points (x, y) ordered by x (as BST key) and augments each node with the maximum y in its subtree, enabling 3-sided range queries.
-*   **[Max Subarray Sum Tree](file:///home/joe/src/sleepybishop/augments/src/max_subarray.h)** (`MAXSUB`): Stores a sequence of values and augments each node with subtree-level sum, max_prefix, max_suffix, and max_sub metrics, enabling range maximum subarray sum queries.
-*   **[Hash Tree](file:///home/joe/src/sleepybishop/augments/src/hash_tree.h)** (`HASHTREE`): Augments the tree with a rolling hash of the complete in-order sequence.
-*   **[LCP Tree](file:///home/joe/src/sleepybishop/augments/src/lcp_tree.h)** (`LCPTREE`): Maintains the longest common prefix length across all stored string keys.
-*   **[Incremental Convex Hull](file:///home/joe/src/sleepybishop/augments/src/incremental_hull.h)** (`INCHULL`): Maintains the upper boundary of a 2D convex hull dynamically by adding points in left-to-right order.
+### Treap Augmentations (`src/treap.h`)
 
-### 2. Base Treap Template (`treap.h`)
-
-*   **[Rope](file:///home/joe/src/sleepybishop/augments/src/rope.h)** (`ROPE`): Augments a Treap with subtree sizes to support character sequences and fast split/merge indexing.
-*   **[Euler Tour Tree](file:///home/joe/src/sleepybishop/augments/src/euler_tour.h)** (`EULER`): Augments a Treap to represent forest structures via Euler tours, supporting dynamic link, cut, and connectivity queries.
-*   **[Dynamic Convex Hull](file:///home/joe/src/sleepybishop/augments/src/dynamic_hull.h)** (`DYNHULL`): Augments a Treap to maintain an upper hull while supporting insertion and deletion. It stores the highest point for each x-coordinate.
+- **[Rope](src/rope.h)**: Tracks subtree sizes (`size`) to represent mutable character sequences with split/merge-based positional indexing, insertion, and deletion.
+- **[Euler Tour Tree](src/euler_tour.h)**: Represents dynamic forests as Euler tours over treaps, supporting edge insertion (link), deletion (cut), and connectivity queries.
+- **[Dynamic Convex Hull](src/dynamic_hull.h)**: Maintains the upper boundary of a 2D convex hull under both insertions and deletions, retaining only the highest point for each `x`-coordinate.
 
 ---
 
 ## Build & Test
 
-To build the test helper and run the entire test suite under Valgrind:
+Build and run the C regression tests and the Valgrind-checked Perl test suite (requires `perl` and `valgrind`):
+
 ```bash
 make check
 ```
 
-To format the codebase:
+Format the C sources and headers with `clang-format`:
+
 ```bash
 make indent
 ```
 
-To generate transparent PNG visualizations under `images/` for all active modules:
+Generate transparent PNG visualizations under `images/` for all 12 modules (requires Graphviz `dot`):
+
 ```bash
 make images
 ```
 
 ## License
 
-This library is licensed under the 2-clause BSD license. See [LICENSE](file:///home/joe/src/sleepybishop/augments/LICENSE) for details.
+This library is licensed under the 2-clause BSD license. See [LICENSE](LICENSE) for details.
