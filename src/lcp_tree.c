@@ -33,6 +33,10 @@ static void lcp_augment(lcp_node *node)
         max_s = RB_RIGHT(node, link)->max_str;
     }
 
+    /* prepared insertion initializes these endpoints before any augmentation */
+    if (node->min_str == min_s && node->max_str == max_s)
+        return;
+
     node->min_str = min_s;
     node->max_str = max_s;
     node->lcp = calc_lcp(min_s, max_s);
@@ -41,7 +45,7 @@ static void lcp_augment(lcp_node *node)
 #undef RB_AUGMENT
 #define RB_AUGMENT(x) lcp_augment(x)
 
-RB_GENERATE(_LCP, lcp_node, link, lcp_cmp)
+RB_GENERATE_STATIC(lcp_tree_rb, lcp_node, link, lcp_cmp)
 
 void lcp_tree_init(lcp_tree *tree)
 {
@@ -54,16 +58,8 @@ int lcp_tree_add(lcp_tree *tree, lcp_node *node, const char *str)
 {
     if (!tree || !node || !str)
         return -1;
-    node->str = (char *)str;
-    node->min_str = node->str;
-    node->max_str = node->str;
-    node->lcp = strlen(str);
-
-    lcp_node *f = RB_INSERT(_LCP, &tree->rbt, node);
-    if (f) {
-        return 1; /* duplicate */
-    }
-    return 0;
+    lcp_node candidate = {.str = (char *)str, .min_str = (char *)str, .max_str = (char *)str, .lcp = strlen(str)};
+    return RB_INSERT_PREPARED(lcp_tree_rb, &tree->rbt, node, &candidate) ? 1 : 0;
 }
 
 int lcp_tree_remove(lcp_tree *tree, const char *str)
@@ -72,9 +68,9 @@ int lcp_tree_remove(lcp_tree *tree, const char *str)
         return 0;
     lcp_node search;
     search.str = (char *)str;
-    lcp_node *node = RB_FIND(_LCP, &tree->rbt, &search);
+    lcp_node *node = RB_FIND(lcp_tree_rb, &tree->rbt, &search);
     if (node) {
-        RB_REMOVE(_LCP, &tree->rbt, node);
+        RB_REMOVE(lcp_tree_rb, &tree->rbt, node);
         return 1;
     }
     return 0;
@@ -95,10 +91,38 @@ void lcp_tree_destroy(lcp_tree *tree)
     }
 }
 
+static void write_dot_str(FILE *f, const char *s)
+{
+    if (!s)
+        return;
+    size_t fragment = 0;
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        /* split only between escaped characters, well below DOT's token limit */
+        if (fragment++ == 256) {
+            fputs("\" +\n\"", f);
+            fragment = 1;
+        }
+        if (*p < 0x20 || *p >= 0x7f || *p == '\\') {
+            fprintf(f, "\\\\x%02x", *p);
+        } else if (*p == '"' || *p == '{' || *p == '}' || *p == '|' || *p == '<' || *p == '>' || *p == ' ') {
+            fputc('\\', f);
+            fputc(*p, f);
+        } else {
+            fputc(*p, f);
+        }
+    }
+}
+
 static void graph_node(lcp_node *node, FILE *f)
 {
-    fprintf(f, "  \"node%p\" [fillcolor=\"%s\", label=\"{{ str: '%s' | lcp: %zu } | { min: '%s' | max: '%s' }}\"];\n", (void *)node,
-            RB_COLOR(node, link) == RB_BLACK ? "#000000" : "#aa0000", node->str, node->lcp, node->min_str, node->max_str);
+    fprintf(f, "  \"node%p\" [fillcolor=\"%s\", label=\"{{ str: '", (void *)node,
+            RB_COLOR(node, link) == RB_BLACK ? "#000000" : "#aa0000");
+    write_dot_str(f, node->str);
+    fprintf(f, "' | lcp: %zu } | { min: '", node->lcp);
+    write_dot_str(f, node->min_str);
+    fprintf(f, "' | max: '");
+    write_dot_str(f, node->max_str);
+    fprintf(f, "' }}\"];\n");
 
     if (RB_LEFT(node, link)) {
         fprintf(f, "  \"node%p\" -> \"node%p\" [label=\"L\"];\n", (void *)node, (void *)RB_LEFT(node, link));

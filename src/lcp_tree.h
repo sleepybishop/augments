@@ -16,7 +16,7 @@ typedef struct lcp_node {
 } lcp_node;
 
 typedef struct lcp_tree {
-    RB_HEAD(_LCP, lcp_node) rbt;
+    RB_HEAD(lcp_tree_rb, lcp_node) rbt;
 } lcp_tree;
 
 void lcp_tree_init(lcp_tree *tree);

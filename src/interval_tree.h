@@ -2,6 +2,7 @@
 #define INTERVAL_TREE_H
 
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include "tree.h"
 
@@ -20,7 +21,7 @@ typedef struct itree_node {
 } itree_node;
 
 typedef struct {
-    RB_HEAD(_INTERVAL_TREE, itree_node) rbt;
+    RB_HEAD(itree_rb, itree_node) rbt;
 } itree;
 
 void interval_tree_init(itree *tree);

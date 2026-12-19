@@ -20,7 +20,7 @@ typedef struct ps_node {
 } ps_node;
 
 typedef struct {
-    RB_HEAD(_PS_TREE, ps_node) rbt;
+    RB_HEAD(ps_tree_rb, ps_node) rbt;
 } ps_tree;
 
 void ps_tree_init(ps_tree *tree);

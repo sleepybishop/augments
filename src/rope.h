@@ -17,12 +17,12 @@ typedef struct rope {
     uint64_t prng_state[2];
 } rope;
 
-void rope_init(rope *rope);
-/* Returns -1 if index is greater than the current length or arguments are invalid. */
-int rope_insert(rope *rope, rope_node *node, size_t index, char val);
-int rope_remove(rope *rope, size_t index);
-char rope_query(rope *rope, size_t index);
-void rope_destroy(rope *rope);
-void rope_graph(rope *rope, FILE *stream);
+void rope_init(rope *r);
+/* returns -1 if index is greater than the current length or arguments are invalid */
+int rope_insert(rope *r, rope_node *node, size_t index, char val);
+int rope_remove(rope *r, size_t index);
+char rope_query(rope *r, size_t index);
+void rope_destroy(rope *r);
+void rope_graph(rope *r, FILE *stream);
 
 #endif

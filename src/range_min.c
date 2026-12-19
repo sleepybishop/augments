@@ -4,10 +4,6 @@
 #include <string.h>
 #include "range_min.h"
 
-#ifndef INFINITY
-#define INFINITY (1.0 / 0.0)
-#endif
-
 static int node_cmp(struct min_node *a, struct min_node *b)
 {
     if (a->key < b->key)
@@ -34,7 +30,7 @@ static void augment_node(min_node *node)
 
 #undef RB_AUGMENT
 #define RB_AUGMENT augment_node
-RB_GENERATE(_MIN_TREE, min_node, link, node_cmp)
+RB_GENERATE_STATIC(min_tree_rb, min_node, link, node_cmp)
 
 void min_tree_init(min_tree *tree)
 {
@@ -55,12 +51,9 @@ int min_tree_add(min_tree *tree, min_node *n, int key, double val)
 {
     if (!tree || !n || !isfinite(val))
         return -1;
-    create_node(n, key, val);
-    min_node *f = RB_INSERT(_MIN_TREE, &tree->rbt, n);
-    if (f) {
-        return 1; /* duplicate */
-    }
-    return 0;
+    min_node candidate;
+    create_node(&candidate, key, val);
+    return RB_INSERT_PREPARED(min_tree_rb, &tree->rbt, n, &candidate) ? 1 : 0;
 }
 
 min_node *min_tree_find(min_tree *tree, int key)
@@ -68,7 +61,7 @@ min_node *min_tree_find(min_tree *tree, int key)
     if (!tree)
         return NULL;
     min_node temp = {.key = key};
-    return RB_FIND(_MIN_TREE, &tree->rbt, &temp);
+    return RB_FIND(min_tree_rb, &tree->rbt, &temp);
 }
 
 int min_tree_remove(min_tree *tree, int key)
@@ -78,7 +71,7 @@ int min_tree_remove(min_tree *tree, int key)
     min_node *n = min_tree_find(tree, key);
     if (!n)
         return 0;
-    RB_REMOVE(_MIN_TREE, &tree->rbt, n);
+    RB_REMOVE(min_tree_rb, &tree->rbt, n);
     return 1;
 }
 
@@ -166,7 +159,7 @@ void min_tree_graph(min_tree *tree, FILE *stream)
                 "edge [fontname=\"Monofur\", color=\"#cccccc\", arrowsize=\"0.80\", penwidth=\"2.0\", fontcolor=\"#cccccc\"];\n");
 
         min_node *node;
-        RB_FOREACH(node, _MIN_TREE, &tree->rbt)
+        RB_FOREACH(node, min_tree_rb, &tree->rbt)
         {
             graph_node(node, stream);
         }

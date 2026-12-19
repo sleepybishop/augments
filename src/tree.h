@@ -27,6 +27,8 @@
 #ifndef _SYS_TREE_H_
 #define _SYS_TREE_H_
 
+#include <string.h>
+
 #ifndef NULL
 #include <stddef.h>
 #endif
@@ -130,10 +132,15 @@
         RB_AUGMENT(tmp);                                                                                                           \
     } while (0)
 
+#if defined(__GNUC__) || defined(__clang__)
+#define RB_UNUSED __attribute__((__unused__))
+#else
+#define RB_UNUSED
+#endif
+
 /* Generates prototypes and inline functions */
 #define RB_PROTOTYPE(name, type, field, cmp) RB_PROTOTYPE_INTERNAL(name, type, field, cmp, )
-#define RB_PROTOTYPE_STATIC(name, type, field, cmp)                                                                                \
-    RB_PROTOTYPE_INTERNAL(name, type, field, cmp, __attribute__((__unused__)) static)
+#define RB_PROTOTYPE_STATIC(name, type, field, cmp) RB_PROTOTYPE_INTERNAL(name, type, field, cmp, RB_UNUSED static)
 #define RB_PROTOTYPE_INTERNAL(name, type, field, cmp, attr)                                                                        \
     attr void name##_RB_INSERT_COLOR(struct name *, struct type *);                                                                \
     attr void name##_RB_REMOVE_COLOR(struct name *, struct type *, struct type *);                                                 \
@@ -149,7 +156,7 @@
  * Moves node close to the key of elm to top
  */
 #define RB_GENERATE(name, type, field, cmp) RB_GENERATE_INTERNAL(name, type, field, cmp, )
-#define RB_GENERATE_STATIC(name, type, field, cmp) RB_GENERATE_INTERNAL(name, type, field, cmp, __attribute__((__unused__)) static)
+#define RB_GENERATE_STATIC(name, type, field, cmp) RB_GENERATE_INTERNAL(name, type, field, cmp, RB_UNUSED static)
 #define RB_GENERATE_INTERNAL(name, type, field, cmp, attr)                                                                         \
     attr void name##_RB_INSERT_COLOR(struct name *head, struct type *elm)                                                          \
     {                                                                                                                              \
@@ -160,6 +167,7 @@
                 tmp = RB_RIGHT(gparent, field);                                                                                    \
                 if (tmp && RB_COLOR(tmp, field) == RB_RED) {                                                                       \
                     RB_COLOR(tmp, field) = RB_BLACK;                                                                               \
+                    RB_AUGMENT(tmp);                                                                                               \
                     RB_SET_BLACKRED(parent, gparent, field);                                                                       \
                     RB_AUGMENT(parent);                                                                                            \
                     RB_AUGMENT(gparent);                                                                                           \
@@ -178,6 +186,7 @@
                 tmp = RB_LEFT(gparent, field);                                                                                     \
                 if (tmp && RB_COLOR(tmp, field) == RB_RED) {                                                                       \
                     RB_COLOR(tmp, field) = RB_BLACK;                                                                               \
+                    RB_AUGMENT(tmp);                                                                                               \
                     RB_SET_BLACKRED(parent, gparent, field);                                                                       \
                     RB_AUGMENT(parent);                                                                                            \
                     RB_AUGMENT(gparent);                                                                                           \
@@ -211,21 +220,28 @@
                 if ((RB_LEFT(tmp, field) == NULL || RB_COLOR(RB_LEFT(tmp, field), field) == RB_BLACK) &&                           \
                     (RB_RIGHT(tmp, field) == NULL || RB_COLOR(RB_RIGHT(tmp, field), field) == RB_BLACK)) {                         \
                     RB_COLOR(tmp, field) = RB_RED;                                                                                 \
+                    RB_AUGMENT(tmp);                                                                                               \
+                    RB_AUGMENT(parent);                                                                                            \
                     elm = parent;                                                                                                  \
                     parent = RB_PARENT(elm, field);                                                                                \
                 } else {                                                                                                           \
                     if (RB_RIGHT(tmp, field) == NULL || RB_COLOR(RB_RIGHT(tmp, field), field) == RB_BLACK) {                       \
                         struct type *oleft;                                                                                        \
-                        if ((oleft = RB_LEFT(tmp, field)))                                                                         \
+                        if ((oleft = RB_LEFT(tmp, field))) {                                                                       \
                             RB_COLOR(oleft, field) = RB_BLACK;                                                                     \
+                            RB_AUGMENT(oleft);                                                                                     \
+                        }                                                                                                          \
                         RB_COLOR(tmp, field) = RB_RED;                                                                             \
+                        RB_AUGMENT(tmp);                                                                                           \
                         RB_ROTATE_RIGHT(head, tmp, oleft, field);                                                                  \
                         tmp = RB_RIGHT(parent, field);                                                                             \
                     }                                                                                                              \
                     RB_COLOR(tmp, field) = RB_COLOR(parent, field);                                                                \
                     RB_COLOR(parent, field) = RB_BLACK;                                                                            \
-                    if (RB_RIGHT(tmp, field))                                                                                      \
+                    if (RB_RIGHT(tmp, field)) {                                                                                    \
                         RB_COLOR(RB_RIGHT(tmp, field), field) = RB_BLACK;                                                          \
+                        RB_AUGMENT(RB_RIGHT(tmp, field));                                                                          \
+                    }                                                                                                              \
                     RB_ROTATE_LEFT(head, parent, tmp, field);                                                                      \
                     elm = RB_ROOT(head);                                                                                           \
                     break;                                                                                                         \
@@ -240,29 +256,38 @@
                 if ((RB_LEFT(tmp, field) == NULL || RB_COLOR(RB_LEFT(tmp, field), field) == RB_BLACK) &&                           \
                     (RB_RIGHT(tmp, field) == NULL || RB_COLOR(RB_RIGHT(tmp, field), field) == RB_BLACK)) {                         \
                     RB_COLOR(tmp, field) = RB_RED;                                                                                 \
+                    RB_AUGMENT(tmp);                                                                                               \
+                    RB_AUGMENT(parent);                                                                                            \
                     elm = parent;                                                                                                  \
                     parent = RB_PARENT(elm, field);                                                                                \
                 } else {                                                                                                           \
                     if (RB_LEFT(tmp, field) == NULL || RB_COLOR(RB_LEFT(tmp, field), field) == RB_BLACK) {                         \
                         struct type *oright;                                                                                       \
-                        if ((oright = RB_RIGHT(tmp, field)))                                                                       \
+                        if ((oright = RB_RIGHT(tmp, field))) {                                                                     \
                             RB_COLOR(oright, field) = RB_BLACK;                                                                    \
+                            RB_AUGMENT(oright);                                                                                    \
+                        }                                                                                                          \
                         RB_COLOR(tmp, field) = RB_RED;                                                                             \
+                        RB_AUGMENT(tmp);                                                                                           \
                         RB_ROTATE_LEFT(head, tmp, oright, field);                                                                  \
                         tmp = RB_LEFT(parent, field);                                                                              \
                     }                                                                                                              \
                     RB_COLOR(tmp, field) = RB_COLOR(parent, field);                                                                \
                     RB_COLOR(parent, field) = RB_BLACK;                                                                            \
-                    if (RB_LEFT(tmp, field))                                                                                       \
+                    if (RB_LEFT(tmp, field)) {                                                                                     \
                         RB_COLOR(RB_LEFT(tmp, field), field) = RB_BLACK;                                                           \
+                        RB_AUGMENT(RB_LEFT(tmp, field));                                                                           \
+                    }                                                                                                              \
                     RB_ROTATE_RIGHT(head, parent, tmp, field);                                                                     \
                     elm = RB_ROOT(head);                                                                                           \
                     break;                                                                                                         \
                 }                                                                                                                  \
             }                                                                                                                      \
         }                                                                                                                          \
-        if (elm)                                                                                                                   \
+        if (elm) {                                                                                                                 \
             RB_COLOR(elm, field) = RB_BLACK;                                                                                       \
+            RB_AUGMENT(elm);                                                                                                       \
+        }                                                                                                                          \
     }                                                                                                                              \
                                                                                                                                    \
     attr struct type *name##_RB_REMOVE(struct name *head, struct type *elm)                                                        \
@@ -321,16 +346,17 @@
         } else                                                                                                                     \
             RB_ROOT(head) = child;                                                                                                 \
     color:                                                                                                                         \
-        if (color == RB_BLACK)                                                                                                     \
+        if (color == RB_BLACK) {                                                                                                   \
             name##_RB_REMOVE_COLOR(head, parent, child);                                                                           \
-        /* rotations can change floating-point aggregates through reassociation */                                                 \
-        for (struct type *aug = parent; aug != NULL; aug = RB_PARENT(aug, field))                                                  \
-            RB_AUGMENT(aug);                                                                                                       \
+            /* rotations can change floating-point aggregates through reassociation */                                             \
+            for (struct type *aug = parent; aug != NULL; aug = RB_PARENT(aug, field))                                              \
+                RB_AUGMENT(aug);                                                                                                   \
+        }                                                                                                                          \
         return (old);                                                                                                              \
     }                                                                                                                              \
                                                                                                                                    \
-    /* inserts a node into the RB tree */                                                                                          \
-    attr struct type *name##_RB_INSERT(struct name *head, struct type *elm)                                                        \
+    /* copy prepared data only after finding a unique insertion position */                                                        \
+    RB_UNUSED static struct type *name##_RB_INSERT_PREPARED(struct name *head, struct type *elm, struct type *name##_rb_prepared)  \
     {                                                                                                                              \
         struct type *tmp;                                                                                                          \
         struct type *parent = NULL;                                                                                                \
@@ -338,7 +364,7 @@
         tmp = RB_ROOT(head);                                                                                                       \
         while (tmp) {                                                                                                              \
             parent = tmp;                                                                                                          \
-            comp = (cmp)(elm, parent);                                                                                             \
+            comp = (cmp)(name##_rb_prepared, parent);                                                                              \
             if (comp < 0)                                                                                                          \
                 tmp = RB_LEFT(tmp, field);                                                                                         \
             else if (comp > 0)                                                                                                     \
@@ -346,6 +372,9 @@
             else                                                                                                                   \
                 return (tmp);                                                                                                      \
         }                                                                                                                          \
+        /* built-in wrappers copy mutable nodes; raw clients never copy */                                                         \
+        if (name##_rb_prepared != elm)                                                                                             \
+            memcpy(elm, name##_rb_prepared, sizeof(*elm));                                                                         \
         RB_SET(elm, parent, field);                                                                                                \
         if (parent != NULL) {                                                                                                      \
             if (comp < 0)                                                                                                          \
@@ -354,11 +383,17 @@
                 RB_RIGHT(parent, field) = elm;                                                                                     \
         } else                                                                                                                     \
             RB_ROOT(head) = elm;                                                                                                   \
+        RB_AUGMENT(elm);                                                                                                           \
         name##_RB_INSERT_COLOR(head, elm);                                                                                         \
         /* refresh ancestors using the final balanced subtree aggregates */                                                        \
         for (tmp = elm; tmp != NULL; tmp = RB_PARENT(tmp, field))                                                                  \
             RB_AUGMENT(tmp);                                                                                                       \
         return (NULL);                                                                                                             \
+    }                                                                                                                              \
+                                                                                                                                   \
+    attr struct type *name##_RB_INSERT(struct name *head, struct type *elm)                                                        \
+    {                                                                                                                              \
+        return name##_RB_INSERT_PREPARED(head, elm, elm);                                                                          \
     }                                                                                                                              \
                                                                                                                                    \
     /* Finds the node with the same key as elm */                                                                                  \
@@ -451,6 +486,7 @@
 #define RB_INF 1
 
 #define RB_INSERT(name, x, y) name##_RB_INSERT(x, y)
+#define RB_INSERT_PREPARED(name, x, y, z) name##_RB_INSERT_PREPARED(x, y, z)
 #define RB_REMOVE(name, x, y) name##_RB_REMOVE(x, y)
 #define RB_FIND(name, x, y) name##_RB_FIND(x, y)
 #define RB_NFIND(name, x, y) name##_RB_NFIND(x, y)

@@ -42,7 +42,7 @@ static void hash_tree_augment(hash_tree_node *node)
 #undef RB_AUGMENT
 #define RB_AUGMENT(x) hash_tree_augment(x)
 
-RB_GENERATE(_HASHTREE, hash_tree_node, link, hash_tree_cmp)
+RB_GENERATE_STATIC(hash_tree_rb, hash_tree_node, link, hash_tree_cmp)
 
 void hash_tree_init(hash_tree_tree *tree)
 {
@@ -55,14 +55,8 @@ int hash_tree_insert(hash_tree_tree *tree, hash_tree_node *node, size_t key, cha
 {
     if (!tree || !node)
         return -1;
-
-    node->key = key;
-    node->val = val;
-    node->hash = (uint64_t)(unsigned char)val % M_CONST;
-    node->b_pow = B_CONST;
-
-    hash_tree_node *res = RB_INSERT(_HASHTREE, &tree->rbt, node);
-    return res ? 1 : 0;
+    hash_tree_node candidate = {.key = key, .val = val, .hash = (uint64_t)(unsigned char)val % M_CONST, .b_pow = B_CONST};
+    return RB_INSERT_PREPARED(hash_tree_rb, &tree->rbt, node, &candidate) ? 1 : 0;
 }
 
 int hash_tree_remove(hash_tree_tree *tree, size_t key)
@@ -70,9 +64,9 @@ int hash_tree_remove(hash_tree_tree *tree, size_t key)
     if (!tree)
         return 0;
     hash_tree_node search = {.key = key};
-    hash_tree_node *node = RB_FIND(_HASHTREE, &tree->rbt, &search);
+    hash_tree_node *node = RB_FIND(hash_tree_rb, &tree->rbt, &search);
     if (node) {
-        RB_REMOVE(_HASHTREE, &tree->rbt, node);
+        RB_REMOVE(hash_tree_rb, &tree->rbt, node);
         return 1;
     }
     return 0;
@@ -83,7 +77,7 @@ hash_tree_node *hash_tree_find(hash_tree_tree *tree, size_t key)
     if (!tree)
         return NULL;
     hash_tree_node search = {.key = key};
-    return RB_FIND(_HASHTREE, &tree->rbt, &search);
+    return RB_FIND(hash_tree_rb, &tree->rbt, &search);
 }
 
 uint64_t hash_tree_hash(hash_tree_tree *tree)
@@ -101,10 +95,24 @@ void hash_tree_destroy(hash_tree_tree *tree)
     }
 }
 
+static void write_dot_char(FILE *f, unsigned char c)
+{
+    if (c < 0x20 || c >= 0x7f || c == '\\') {
+        fprintf(f, "\\\\x%02x", c);
+    } else if (c == '"' || c == '{' || c == '}' || c == '|' || c == '<' || c == '>') {
+        fputc('\\', f);
+        fputc(c, f);
+    } else {
+        fputc(c, f);
+    }
+}
+
 static void graph_node(hash_tree_node *node, FILE *f)
 {
-    fprintf(f, "  \"node%p\" [fillcolor=\"%s\", label=\"{{ key: %zu | val: '%c' } | { hash: %llu }}\"];\n", (void *)node,
-            RB_COLOR(node, link) == RB_BLACK ? "#000000" : "#aa0000", node->key, node->val, (unsigned long long)node->hash);
+    fprintf(f, "  \"node%p\" [fillcolor=\"%s\", label=\"{{ key: %zu | val: '", (void *)node,
+            RB_COLOR(node, link) == RB_BLACK ? "#000000" : "#aa0000", node->key);
+    write_dot_char(f, (unsigned char)node->val);
+    fprintf(f, "' } | { hash: %llu }}\"];\n", (unsigned long long)node->hash);
 
     if (RB_LEFT(node, link)) {
         fprintf(f, "  \"node%p\" -> \"node%p\" [label=\"L\"];\n", (void *)node, (void *)RB_LEFT(node, link));

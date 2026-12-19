@@ -19,7 +19,7 @@ typedef struct min_node {
 } min_node;
 
 typedef struct {
-    RB_HEAD(_MIN_TREE, min_node) rbt;
+    RB_HEAD(min_tree_rb, min_node) rbt;
 } min_tree;
 
 void min_tree_init(min_tree *tree);

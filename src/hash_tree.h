@@ -17,7 +17,7 @@ typedef struct hash_tree_node {
 } hash_tree_node;
 
 typedef struct hash_tree_tree {
-    RB_HEAD(_HASHTREE, hash_tree_node) rbt;
+    RB_HEAD(hash_tree_rb, hash_tree_node) rbt;
 } hash_tree_tree;
 
 void hash_tree_init(hash_tree_tree *tree);

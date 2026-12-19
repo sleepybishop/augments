@@ -34,7 +34,7 @@ static void augment_node(ps_node *node)
 
 #undef RB_AUGMENT
 #define RB_AUGMENT augment_node
-RB_GENERATE(_PS_TREE, ps_node, link, node_cmp)
+RB_GENERATE_STATIC(ps_tree_rb, ps_node, link, node_cmp)
 
 void ps_tree_init(ps_tree *tree)
 {
@@ -55,12 +55,9 @@ int ps_tree_add(ps_tree *tree, ps_node *n, double x, double y)
 {
     if (!tree || !n || !isfinite(x) || !isfinite(y))
         return -1;
-    create_node(n, x, y);
-    ps_node *f = RB_INSERT(_PS_TREE, &tree->rbt, n);
-    if (f) {
-        return 1; /* duplicate */
-    }
-    return 0;
+    ps_node candidate;
+    create_node(&candidate, x, y);
+    return RB_INSERT_PREPARED(ps_tree_rb, &tree->rbt, n, &candidate) ? 1 : 0;
 }
 
 ps_node *ps_tree_find(ps_tree *tree, double x, double y)
@@ -68,7 +65,7 @@ ps_node *ps_tree_find(ps_tree *tree, double x, double y)
     if (!tree || !isfinite(x) || !isfinite(y))
         return NULL;
     ps_node temp = {.x = x, .y = y};
-    return RB_FIND(_PS_TREE, &tree->rbt, &temp);
+    return RB_FIND(ps_tree_rb, &tree->rbt, &temp);
 }
 
 int ps_tree_remove(ps_tree *tree, double x, double y)
@@ -78,7 +75,7 @@ int ps_tree_remove(ps_tree *tree, double x, double y)
     ps_node *n = ps_tree_find(tree, x, y);
     if (!n)
         return 0;
-    RB_REMOVE(_PS_TREE, &tree->rbt, n);
+    RB_REMOVE(ps_tree_rb, &tree->rbt, n);
     return 1;
 }
 
@@ -105,7 +102,7 @@ static void ps_query_helper(ps_node *node, double x_min, double x_max, double y_
 
 void ps_tree_query(ps_tree *tree, double x_min, double x_max, double y_min, ps_cb cb, void *arg)
 {
-    if (tree && cb && isfinite(x_min) && isfinite(x_max) && isfinite(y_min) && x_min <= x_max) {
+    if (tree && cb && !isnan(x_min) && !isnan(x_max) && !isnan(y_min) && x_min <= x_max) {
         ps_query_helper(RB_ROOT(&tree->rbt), x_min, x_max, y_min, cb, arg);
     }
 }
@@ -143,7 +140,7 @@ void ps_tree_graph(ps_tree *tree, FILE *stream)
                 "edge [fontname=\"Monofur\", color=\"#cccccc\", arrowsize=\"0.80\", penwidth=\"2.0\", fontcolor=\"#cccccc\"];\n");
 
         ps_node *node;
-        RB_FOREACH(node, _PS_TREE, &tree->rbt)
+        RB_FOREACH(node, ps_tree_rb, &tree->rbt)
         {
             graph_node(node, stream);
         }

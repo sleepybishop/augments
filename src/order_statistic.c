@@ -24,7 +24,7 @@ static void augment_node(os_node *node)
 
 #undef RB_AUGMENT
 #define RB_AUGMENT augment_node
-RB_GENERATE(_OS_TREE, os_node, link, node_cmp)
+RB_GENERATE_STATIC(os_tree_rb, os_node, link, node_cmp)
 
 void os_tree_init(os_tree *tree)
 {
@@ -44,12 +44,9 @@ int os_tree_add(os_tree *tree, os_node *n, int key)
 {
     if (!tree || !n)
         return -1;
-    create_node(n, key);
-    os_node *f = RB_INSERT(_OS_TREE, &tree->rbt, n);
-    if (f) {
-        return 1; /* duplicate */
-    }
-    return 0;
+    os_node candidate;
+    create_node(&candidate, key);
+    return RB_INSERT_PREPARED(os_tree_rb, &tree->rbt, n, &candidate) ? 1 : 0;
 }
 
 os_node *os_tree_find(os_tree *tree, int key)
@@ -57,7 +54,7 @@ os_node *os_tree_find(os_tree *tree, int key)
     if (!tree)
         return NULL;
     os_node temp = {.key = key};
-    return RB_FIND(_OS_TREE, &tree->rbt, &temp);
+    return RB_FIND(os_tree_rb, &tree->rbt, &temp);
 }
 
 int os_tree_remove(os_tree *tree, int key)
@@ -67,7 +64,7 @@ int os_tree_remove(os_tree *tree, int key)
     os_node *n = os_tree_find(tree, key);
     if (!n)
         return 0;
-    RB_REMOVE(_OS_TREE, &tree->rbt, n);
+    RB_REMOVE(os_tree_rb, &tree->rbt, n);
     return 1;
 }
 
@@ -144,7 +141,7 @@ void os_tree_graph(os_tree *tree, FILE *stream)
                 "edge [fontname=\"Monofur\", color=\"#cccccc\", arrowsize=\"0.80\", penwidth=\"2.0\", fontcolor=\"#cccccc\"];\n");
 
         os_node *node;
-        RB_FOREACH(node, _OS_TREE, &tree->rbt)
+        RB_FOREACH(node, os_tree_rb, &tree->rbt)
         {
             graph_node(node, stream);
         }

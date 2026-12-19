@@ -18,7 +18,7 @@ typedef struct os_node {
 } os_node;
 
 typedef struct {
-    RB_HEAD(_OS_TREE, os_node) rbt;
+    RB_HEAD(os_tree_rb, os_node) rbt;
 } os_tree;
 
 void os_tree_init(os_tree *tree);

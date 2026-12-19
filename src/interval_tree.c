@@ -37,7 +37,7 @@ static void augment_node(itree_node *node)
 
 #undef RB_AUGMENT
 #define RB_AUGMENT augment_node
-RB_GENERATE(_INTERVAL_TREE, itree_node, link, node_cmp)
+RB_GENERATE_STATIC(itree_rb, itree_node, link, node_cmp)
 
 void interval_tree_init(itree *tree)
 {
@@ -60,8 +60,9 @@ int interval_tree_add(itree *tree, itree_node *n, size_t low, size_t high, size_
     if (!tree || !n || low > high || id == SIZE_MAX)
         return -1;
 
-    create_node(n, low, high, id);
-    return RB_INSERT(_INTERVAL_TREE, &tree->rbt, n) ? 1 : 0;
+    itree_node candidate;
+    create_node(&candidate, low, high, id);
+    return RB_INSERT_PREPARED(itree_rb, &tree->rbt, n, &candidate) ? 1 : 0;
 }
 
 struct find_ctx {
@@ -125,18 +126,18 @@ int interval_tree_remove(itree *tree, size_t low, size_t high, size_t id)
         return 0;
 
     itree_node search = {.low = low, .high = high, .id = id == SIZE_MAX ? 0 : id};
-    itree_node *node = RB_NFIND(_INTERVAL_TREE, &tree->rbt, &search);
+    itree_node *node = RB_NFIND(itree_rb, &tree->rbt, &search);
     if (id != SIZE_MAX) {
         if (!node || node_cmp(node, &search) != 0)
             return 0;
-        RB_REMOVE(_INTERVAL_TREE, &tree->rbt, node);
+        RB_REMOVE(itree_rb, &tree->rbt, node);
         return 1;
     }
 
     int removed = 0;
     while (node && node->low == low && node->high == high) {
-        itree_node *next = RB_NEXT(_INTERVAL_TREE, &tree->rbt, node);
-        RB_REMOVE(_INTERVAL_TREE, &tree->rbt, node);
+        itree_node *next = RB_NEXT(itree_rb, &tree->rbt, node);
+        RB_REMOVE(itree_rb, &tree->rbt, node);
         removed++;
         node = next;
     }
@@ -169,14 +170,14 @@ void interval_tree_graph(itree *tree, FILE *stream)
     if (tree) {
         fprintf(stream, "digraph {\n");
         fprintf(stream,
-                "graph [ranksep=\"0.25\", rankdir=\"LR\" fontname=\"Monofur\", bgcolor=\"transparent\", nodesep=\"0.125\"];\n");
+                "graph [ranksep=\"0.25\", rankdir=\"LR\", fontname=\"Monofur\", bgcolor=\"transparent\", nodesep=\"0.125\"];\n");
         fprintf(stream, "node [fontname=\"Monofur\", color=\"#cccccc\", style=\"filled\", height=\"0\", width=\"1\", "
                         "shape=\"Mrecord\", fontcolor=\"#ffffff\"];\n");
         fprintf(stream,
                 "edge [fontname=\"Monofur\", color=\"#cccccc\", arrowsize=\"0.80\", penwidth=\"2.0\", fontcolor=\"#cccccc\"];\n");
 
         itree_node *node;
-        RB_FOREACH(node, _INTERVAL_TREE, &tree->rbt)
+        RB_FOREACH(node, itree_rb, &tree->rbt)
         {
             graph_node(node, stream);
         }

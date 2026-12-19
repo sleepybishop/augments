@@ -87,8 +87,23 @@
         TREAP_AUGMENT(tmp);                                                                                                        \
     } while (0)
 
-#define TREAP_GENERATE(name, type, field, cmp)                                                                                     \
-    struct type *name##_TREAP_INSERT(struct name *head, struct type *elm)                                                          \
+#if defined(__GNUC__) || defined(__clang__)
+#define TREAP_UNUSED __attribute__((__unused__))
+#else
+#define TREAP_UNUSED
+#endif
+
+#define TREAP_PROTOTYPE(name, type, field, cmp) TREAP_PROTOTYPE_INTERNAL(name, type, field, cmp, )
+#define TREAP_PROTOTYPE_STATIC(name, type, field, cmp) TREAP_PROTOTYPE_INTERNAL(name, type, field, cmp, TREAP_UNUSED static)
+#define TREAP_PROTOTYPE_INTERNAL(name, type, field, cmp, attr)                                                                     \
+    attr struct type *name##_TREAP_INSERT(struct name *, struct type *);                                                           \
+    attr struct type *name##_TREAP_REMOVE(struct name *, struct type *);                                                           \
+    attr struct type *name##_TREAP_FIND(struct name *, struct type *);
+
+#define TREAP_GENERATE(name, type, field, cmp) TREAP_GENERATE_INTERNAL(name, type, field, cmp, )
+#define TREAP_GENERATE_STATIC(name, type, field, cmp) TREAP_GENERATE_INTERNAL(name, type, field, cmp, TREAP_UNUSED static)
+#define TREAP_GENERATE_INTERNAL(name, type, field, cmp, attr)                                                                      \
+    attr struct type *name##_TREAP_INSERT(struct name *head, struct type *elm)                                                     \
     {                                                                                                                              \
         struct type *parent = NULL;                                                                                                \
         struct type *node = TREAP_ROOT(head);                                                                                      \
@@ -129,7 +144,7 @@
         }                                                                                                                          \
         return (NULL);                                                                                                             \
     }                                                                                                                              \
-    struct type *name##_TREAP_REMOVE(struct name *head, struct type *elm)                                                          \
+    attr struct type *name##_TREAP_REMOVE(struct name *head, struct type *elm)                                                     \
     {                                                                                                                              \
         struct type *tmp;                                                                                                          \
         while (TREAP_LEFT(elm, field) != NULL || TREAP_RIGHT(elm, field) != NULL) {                                                \
@@ -157,7 +172,7 @@
         }                                                                                                                          \
         return (elm);                                                                                                              \
     }                                                                                                                              \
-    struct type *name##_TREAP_FIND(struct name *head, struct type *elm)                                                            \
+    attr struct type *name##_TREAP_FIND(struct name *head, struct type *elm)                                                       \
     {                                                                                                                              \
         struct type *node = TREAP_ROOT(head);                                                                                      \
         int comp;                                                                                                                  \

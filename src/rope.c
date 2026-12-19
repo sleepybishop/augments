@@ -1,3 +1,4 @@
+#include <inttypes.h>
 #include "rope.h"
 #include <stdlib.h>
 #include <stdio.h>
@@ -6,68 +7,68 @@
 
 TREAP_GENERATE_IMPLICIT(rope, rope_node, link, size)
 
-void rope_init(rope *rope)
+void rope_init(rope *r)
 {
-    if (!rope)
+    if (!r)
         return;
-    TREAP_INIT(&rope->trt);
+    TREAP_INIT(&r->trt);
     uint64_t seed = 0x123456789ULL;
-    rope->prng_state[0] = splitmix64(&seed);
-    rope->prng_state[1] = splitmix64(&seed);
+    r->prng_state[0] = splitmix64(&seed);
+    r->prng_state[1] = splitmix64(&seed);
 }
 
-int rope_insert(rope *rope, rope_node *node, size_t index, char val)
+int rope_insert(rope *r, rope_node *node, size_t index, char val)
 {
-    if (!rope || !node)
+    if (!r || !node)
         return -1;
-    rope_node *root = TREAP_ROOT(&rope->trt);
+    rope_node *root = TREAP_ROOT(&r->trt);
     if (index > (root ? root->size : 0))
         return -1;
 
     node->val = val;
     node->size = 1;
     TREAP_LEFT(node, link) = TREAP_RIGHT(node, link) = TREAP_PARENT(node, link) = NULL;
-    TREAP_PRIO(node, link) = next_xoroshiro(rope->prng_state);
+    TREAP_PRIO(node, link) = next_xoroshiro(r->prng_state);
 
-    rope_node *l = NULL, *r = NULL;
-    rope_split(TREAP_ROOT(&rope->trt), index, &l, &r);
+    rope_node *l = NULL, *right = NULL;
+    rope_split(TREAP_ROOT(&r->trt), index, &l, &right);
 
     rope_node *merged = rope_merge(l, node);
-    merged = rope_merge(merged, r);
+    merged = rope_merge(merged, right);
 
-    TREAP_ROOT(&rope->trt) = merged;
+    TREAP_ROOT(&r->trt) = merged;
     if (merged)
         TREAP_PARENT(merged, link) = NULL;
     return 0;
 }
 
-int rope_remove(rope *rope, size_t index)
+int rope_remove(rope *r, size_t index)
 {
-    if (!rope)
+    if (!r)
         return -1;
-    rope_node *root = TREAP_ROOT(&rope->trt);
+    rope_node *root = TREAP_ROOT(&r->trt);
     if (!root || index >= root->size)
         return -1;
 
     rope_node *l = NULL, *mid_r = NULL;
     rope_split(root, index, &l, &mid_r);
 
-    rope_node *mid = NULL, *r = NULL;
-    rope_split(mid_r, 1, &mid, &r);
+    rope_node *mid = NULL, *right = NULL;
+    rope_split(mid_r, 1, &mid, &right);
 
-    rope_node *merged = rope_merge(l, r);
-    TREAP_ROOT(&rope->trt) = merged;
+    rope_node *merged = rope_merge(l, right);
+    TREAP_ROOT(&r->trt) = merged;
     if (merged)
         TREAP_PARENT(merged, link) = NULL;
 
     return 0;
 }
 
-char rope_query(rope *rope, size_t index)
+char rope_query(rope *r, size_t index)
 {
-    if (!rope)
+    if (!r)
         return '\0';
-    rope_node *node = TREAP_ROOT(&rope->trt);
+    rope_node *node = TREAP_ROOT(&r->trt);
     if (!node || index >= node->size)
         return '\0';
 
@@ -85,17 +86,30 @@ char rope_query(rope *rope, size_t index)
     return '\0';
 }
 
-void rope_destroy(rope *rope)
+void rope_destroy(rope *r)
 {
-    if (rope) {
-        TREAP_INIT(&rope->trt);
+    if (r) {
+        TREAP_INIT(&r->trt);
+    }
+}
+
+static void write_dot_char(FILE *f, unsigned char c)
+{
+    if (c < 0x20 || c >= 0x7f || c == '\\') {
+        fprintf(f, "\\\\x%02x", c);
+    } else if (c == '"' || c == '{' || c == '}' || c == '|' || c == '<' || c == '>') {
+        fputc('\\', f);
+        fputc(c, f);
+    } else {
+        fputc(c, f);
     }
 }
 
 static void graph_node(rope_node *node, FILE *f)
 {
-    fprintf(f, "  \"node%p\" [fillcolor=\"#1b4f72\", label=\"{{ val: '%c' | prio: %u } | { size: %zu }}\"];\n", (void *)node,
-            node->val, TREAP_PRIO(node, link), node->size);
+    fprintf(f, "  \"node%p\" [fillcolor=\"#1b4f72\", label=\"{{ val: '", (void *)node);
+    write_dot_char(f, (unsigned char)node->val);
+    fprintf(f, "' | prio: %" PRIu32 " } | { size: %zu }}\"];\n", TREAP_PRIO(node, link), node->size);
 
     if (TREAP_LEFT(node, link)) {
         fprintf(f, "  \"node%p\" -> \"node%p\" [label=\"L\"];\n", (void *)node, (void *)TREAP_LEFT(node, link));
@@ -107,11 +121,11 @@ static void graph_node(rope_node *node, FILE *f)
     }
 }
 
-void rope_graph(rope *rope, FILE *stream)
+void rope_graph(rope *r, FILE *stream)
 {
     if (!stream)
         stream = stdout;
-    if (rope) {
+    if (r) {
         fprintf(stream, "digraph {\n");
         fprintf(stream,
                 "graph [ranksep=\"0.25\", rankdir=\"TB\", fontname=\"Monofur\", bgcolor=\"transparent\", nodesep=\"0.125\"];\n");
@@ -120,8 +134,8 @@ void rope_graph(rope *rope, FILE *stream)
         fprintf(stream,
                 "edge [fontname=\"Monofur\", color=\"#cccccc\", arrowsize=\"0.80\", penwidth=\"2.0\", fontcolor=\"#cccccc\"];\n");
 
-        if (TREAP_ROOT(&rope->trt)) {
-            graph_node(TREAP_ROOT(&rope->trt), stream);
+        if (TREAP_ROOT(&r->trt)) {
+            graph_node(TREAP_ROOT(&r->trt), stream);
         }
         fprintf(stream, "}\n");
     }

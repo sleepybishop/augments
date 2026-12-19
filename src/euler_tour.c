@@ -1,3 +1,4 @@
+#include <inttypes.h>
 #include <string.h>
 #include "euler_tour.h"
 #include <limits.h>
@@ -18,29 +19,29 @@ static int edge_cmp(edge_map_node *a, edge_map_node *b)
 #define TREAP_AUGMENT(x)                                                                                                           \
     do {                                                                                                                           \
     } while (0)
-TREAP_GENERATE(edge_map_treap, edge_map_node, link, edge_cmp)
+TREAP_GENERATE_STATIC(edge_map_treap, edge_map_node, link, edge_cmp)
 
 static void edge_map_insert_edge(euler_tour *et, int u, int v, ett_node *ptr, edge_map_node *node)
 {
     node->key = ((uint64_t)u << 32) | (uint32_t)v;
     node->ptr = ptr;
     TREAP_PRIO(node, link) = (uint32_t)next_xoroshiro(et->prng_state);
-    edge_map_treap_TREAP_INSERT(&et->edge_map, node);
+    TREAP_INSERT(edge_map_treap, &et->edge_map, node);
 }
 
 static ett_node *edge_map_find_edge(euler_tour *et, int u, int v)
 {
     edge_map_node search = {.key = ((uint64_t)u << 32) | (uint32_t)v};
-    edge_map_node *res = edge_map_treap_TREAP_FIND(&et->edge_map, &search);
+    edge_map_node *res = TREAP_FIND(edge_map_treap, &et->edge_map, &search);
     return res ? res->ptr : NULL;
 }
 
 static void edge_map_remove_edge(euler_tour *et, int u, int v)
 {
     edge_map_node search = {.key = ((uint64_t)u << 32) | (uint32_t)v};
-    edge_map_node *res = edge_map_treap_TREAP_FIND(&et->edge_map, &search);
+    edge_map_node *res = TREAP_FIND(edge_map_treap, &et->edge_map, &search);
     if (res) {
-        edge_map_treap_TREAP_REMOVE(&et->edge_map, res);
+        TREAP_REMOVE(edge_map_treap, &et->edge_map, res);
     }
 }
 
@@ -201,8 +202,8 @@ static void graph_node(ett_node *node, FILE *f)
 {
     if (!node)
         return;
-    fprintf(f, "  \"node%p\" [fillcolor=\"#1b4f72\", label=\"{{ (%d, %d) | prio: %u } | { size: %zu }}\"];\n", (void *)node,
-            node->u, node->v, TREAP_PRIO(node, link), node->size);
+    fprintf(f, "  \"node%p\" [fillcolor=\"#1b4f72\", label=\"{{ (%d, %d) | prio: %" PRIu32 " } | { size: %zu }}\"];\n",
+            (void *)node, node->u, node->v, TREAP_PRIO(node, link), node->size);
 
     if (TREAP_LEFT(node, link)) {
         fprintf(f, "  \"node%p\" -> \"node%p\" [label=\"L\"];\n", (void *)node, (void *)TREAP_LEFT(node, link));
@@ -227,29 +228,20 @@ void euler_tour_graph(euler_tour *et, FILE *stream)
         fprintf(stream,
                 "edge [fontname=\"Monofur\", color=\"#cccccc\", arrowsize=\"0.80\", penwidth=\"2.0\", fontcolor=\"#cccccc\"];\n");
 
-        ett_node **roots = malloc(et->max_vertices * sizeof(ett_node *));
-        if (!roots) {
+        unsigned char *seen = calloc(et->max_vertices, sizeof(*seen));
+        if (!seen) {
             fprintf(stream, "}\n");
             return;
         }
-        size_t root_count = 0;
+        /* root's source vertex uniquely identifies this component in O(1) */
         for (size_t i = 0; i < et->max_vertices; i++) {
             ett_node *r = find_root(et->vertex_nodes[i]);
-            if (r) {
-                int already_seen = 0;
-                for (size_t j = 0; j < root_count; j++) {
-                    if (roots[j] == r) {
-                        already_seen = 1;
-                        break;
-                    }
-                }
-                if (!already_seen && r->size > 1) {
-                    roots[root_count++] = r;
-                    graph_node(r, stream);
-                }
+            if (r && r->size > 1 && !seen[r->u]) {
+                seen[r->u] = 1;
+                graph_node(r, stream);
             }
         }
-        free(roots);
+        free(seen);
         fprintf(stream, "}\n");
     }
 }
