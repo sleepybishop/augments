@@ -1,25 +1,12 @@
 use strict;
 use warnings;
 use Test::More tests => 14;
+use lib 't/util';
+use TestHelper qw(run_commands);
 
 # Check that test_helper exists
 ok(-f 't/util/test_helper', 'test_helper compiled');
 ok(-x 't/util/test_helper', 'test_helper is executable');
-
-sub run_commands {
-    my ($cmds) = @_;
-    open my $fh, "| valgrind --leak-check=full --error-exitcode=1 ./t/util/test_helper > test_out.txt" or die "Could not run test_helper: $!";
-    print $fh $cmds;
-    close $fh;
-    
-    open my $rfh, "<", "test_out.txt" or die "Could not read test_out.txt: $!";
-    my @lines = <$rfh>;
-    close $rfh;
-    unlink "test_out.txt";
-    
-    chomp @lines;
-    return \@lines;
-}
 
 # Test 1: Simple Addition and Overlap Search
 {

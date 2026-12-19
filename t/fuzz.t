@@ -1,23 +1,9 @@
 use strict;
 use warnings;
 use Test::More tests => 12;
+use lib 't/util';
+use TestHelper qw(run_commands);
 use List::Util qw(min max);
-
-# Helper to run batch commands
-sub run_batch {
-    my ($cmds) = @_;
-    open my $fh, "| valgrind --leak-check=full --error-exitcode=1 ./t/util/test_helper > test_out.txt" or die "Could not run test_helper: $!";
-    print $fh $cmds;
-    close $fh;
-    
-    open my $rfh, "<", "test_out.txt" or die "Could not read test_out.txt: $!";
-    my @lines = <$rfh>;
-    close $rfh;
-    unlink "test_out.txt";
-    
-    chomp @lines;
-    return \@lines;
-}
 
 sub ccw {
     my ($a, $b, $c) = @_;
@@ -75,7 +61,7 @@ srand(12345);
         }
     }
     
-    my $output = run_batch($cmds);
+    my $output = run_commands($cmds);
     my %results;
     my $curr = undef;
     for my $line (@$output) {
@@ -130,7 +116,7 @@ srand(12345);
             $find_idx++;
         }
     }
-    my $output = run_batch($cmds);
+    my $output = run_commands($cmds);
     my %results;
     my $curr = undef;
     for my $line (@$output) {
@@ -163,14 +149,14 @@ srand(12345);
             }
         } elsif ($op < 0.6) {
             if (keys %oracle_sum) {
-                my $key = (keys %oracle_sum)[rand(keys %oracle_sum)];
+                my $key = (sort keys %oracle_sum)[rand(keys %oracle_sum)];
                 my $val = sprintf("%.2f", rand(100) - 50);
                 $oracle_sum{$key} = $val;
                 $cmds .= "SUMTREE UPDATE $key|$val\n";
             }
         } elsif ($op < 0.8) {
             if (keys %oracle_sum) {
-                my $key = (keys %oracle_sum)[rand(keys %oracle_sum)];
+                my $key = (sort keys %oracle_sum)[rand(keys %oracle_sum)];
                 delete $oracle_sum{$key};
                 $cmds .= "SUMTREE REMOVE $key\n";
             }
@@ -180,14 +166,14 @@ srand(12345);
             my $marker = "SUMTREE_MARKER_$find_idx";
             $cmds .= "ECHO $marker\nSUMTREE QUERY $low|$high\n";
             my $sum = 0;
-            for my $k (keys %oracle_sum) {
+            for my $k (sort keys %oracle_sum) {
                 if ($k >= $low && $k <= $high) { $sum += $oracle_sum{$k}; }
             }
             push @expected, { marker => $marker, ans => [sprintf("%.2f", $sum)] };
             $find_idx++;
         }
     }
-    my $output = run_batch($cmds);
+    my $output = run_commands($cmds);
     my %results;
     my $curr = undef;
     for my $line (@$output) {
@@ -220,14 +206,14 @@ srand(12345);
             }
         } elsif ($op < 0.6) {
             if (keys %oracle_min) {
-                my $key = (keys %oracle_min)[rand(keys %oracle_min)];
+                my $key = (sort keys %oracle_min)[rand(keys %oracle_min)];
                 my $val = sprintf("%.2f", rand(100) - 50);
                 $oracle_min{$key} = $val;
                 $cmds .= "MINTREE UPDATE $key|$val\n";
             }
         } elsif ($op < 0.8) {
             if (keys %oracle_min) {
-                my $key = (keys %oracle_min)[rand(keys %oracle_min)];
+                my $key = (sort keys %oracle_min)[rand(keys %oracle_min)];
                 delete $oracle_min{$key};
                 $cmds .= "MINTREE REMOVE $key\n";
             }
@@ -237,7 +223,7 @@ srand(12345);
             my $marker = "MINTREE_MARKER_$find_idx";
             $cmds .= "ECHO $marker\nMINTREE QUERY $low|$high\n";
             my @vals;
-            for my $k (keys %oracle_min) {
+            for my $k (sort keys %oracle_min) {
                 if ($k >= $low && $k <= $high) { push @vals, $oracle_min{$k}; }
             }
             my $ans = @vals ? sprintf("%.2f", min(@vals)) : "INFINITY";
@@ -245,7 +231,7 @@ srand(12345);
             $find_idx++;
         }
     }
-    my $output = run_batch($cmds);
+    my $output = run_commands($cmds);
     my %results;
     my $curr = undef;
     for my $line (@$output) {
@@ -278,7 +264,7 @@ srand(12345);
             }
         } elsif ($op < 0.7) {
             if (keys %oracle_ps) {
-                my $x = (keys %oracle_ps)[rand(keys %oracle_ps)];
+                my $x = (sort keys %oracle_ps)[rand(keys %oracle_ps)];
                 my $y = $oracle_ps{$x};
                 delete $oracle_ps{$x};
                 $cmds .= "PSTREE REMOVE $x|$y\n";
@@ -299,7 +285,7 @@ srand(12345);
             $find_idx++;
         }
     }
-    my $output = run_batch($cmds);
+    my $output = run_commands($cmds);
     my %results;
     my $curr = undef;
     for my $line (@$output) {
@@ -337,14 +323,14 @@ srand(12345);
             }
         } elsif ($op < 0.6) {
             if (keys %oracle_sub) {
-                my $key = (keys %oracle_sub)[rand(keys %oracle_sub)];
+                my $key = (sort keys %oracle_sub)[rand(keys %oracle_sub)];
                 my $val = int(rand(100)) - 50;
                 $oracle_sub{$key} = $val;
                 $cmds .= "MAXSUB UPDATE $key|$val\n";
             }
         } elsif ($op < 0.8) {
             if (keys %oracle_sub) {
-                my $key = (keys %oracle_sub)[rand(keys %oracle_sub)];
+                my $key = (sort keys %oracle_sub)[rand(keys %oracle_sub)];
                 delete $oracle_sub{$key};
                 $cmds .= "MAXSUB REMOVE $key\n";
             }
@@ -373,7 +359,7 @@ srand(12345);
             $find_idx++;
         }
     }
-    my $output = run_batch($cmds);
+    my $output = run_commands($cmds);
     my %results;
     my $curr = undef;
     for my $line (@$output) {
@@ -411,7 +397,7 @@ srand(12345);
             }
         } elsif ($op < 0.8) {
             if (keys %oracle_ht) {
-                my $key = (keys %oracle_ht)[rand(keys %oracle_ht)];
+                my $key = (sort keys %oracle_ht)[rand(keys %oracle_ht)];
                 delete $oracle_ht{$key};
                 $cmds .= "HASHTREE REMOVE $key\n";
             }
@@ -426,7 +412,7 @@ srand(12345);
             $find_idx++;
         }
     }
-    my $output = run_batch($cmds);
+    my $output = run_commands($cmds);
     my %results;
     my $curr = undef;
     for my $line (@$output) {
@@ -459,7 +445,7 @@ srand(12345);
             }
         } elsif ($op < 0.8) {
             if (keys %oracle_lcp) {
-                my $word = (keys %oracle_lcp)[rand(keys %oracle_lcp)];
+                my $word = (sort keys %oracle_lcp)[rand(keys %oracle_lcp)];
                 delete $oracle_lcp{$word};
                 $cmds .= "LCP REMOVE $word\n";
             }
@@ -481,7 +467,7 @@ srand(12345);
             $find_idx++;
         }
     }
-    my $output = run_batch($cmds);
+    my $output = run_commands($cmds);
     my %results;
     my $curr = undef;
     for my $line (@$output) {
@@ -527,7 +513,7 @@ srand(12345);
             }
         }
     }
-    my $output = run_batch($cmds);
+    my $output = run_commands($cmds);
     my %results;
     my $curr = undef;
     for my $line (@$output) {
@@ -577,8 +563,8 @@ srand(12345);
             }
         } elsif ($op < 0.7) {
             my @edges;
-            for my $u (keys %adj) {
-                for my $v (@{$adj{$u}}) {
+            for my $u (sort keys %adj) {
+                for my $v (sort { $a <=> $b } @{$adj{$u}}) {
                     if ($u < $v) { push @edges, [$u, $v]; }
                 }
             }
@@ -616,7 +602,7 @@ srand(12345);
             $find_idx++;
         }
     }
-    my $output = run_batch($cmds);
+    my $output = run_commands($cmds);
     my %results;
     my $curr = undef;
     for my $line (@$output) {
@@ -668,7 +654,7 @@ srand(12345);
             $find_idx++;
         }
     }
-    my $output = run_batch($cmds);
+    my $output = run_commands($cmds);
     my %results;
     my $curr = undef;
     for my $line (@$output) {
@@ -711,7 +697,7 @@ srand(12345);
             }
         } elsif ($op < 0.7) {
             if (keys %pts_hash) {
-                my $k = (keys %pts_hash)[rand(keys %pts_hash)];
+                my $k = (sort keys %pts_hash)[rand(keys %pts_hash)];
                 my $p = $pts_hash{$k};
                 delete $pts_hash{$k};
                 $cmds .= "DYNHULL REMOVE $p->[0] $p->[1]\n";
@@ -739,7 +725,7 @@ srand(12345);
             $find_idx++;
         }
     }
-    my $output = run_batch($cmds);
+    my $output = run_commands($cmds);
     my %results;
     my $curr = undef;
     for my $line (@$output) {

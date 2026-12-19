@@ -10,27 +10,30 @@ OBJ=src/interval_tree.o \
     src/incremental_hull.o \
     src/dynamic_hull.o
 
-CFLAGS   = -O2 -g -std=c11 -Wall -Wextra -I. -fPIC
+CFLAGS   = -O2 -g -std=c11 -Wall -Wextra -fPIC
 CFLAGS  += -funroll-loops -ftree-vectorize
-LDLIBS  += -lm
+override CPPFLAGS += -I.
+override LDLIBS += -lm
 
 all: $(OBJ)
 
 $(OBJ) t/api_regression.o t/hull_regression.o t/util/test_helper.o: $(wildcard src/*.h)
 
+src/range_sum.o src/max_subarray.o t/api_regression.o: override CFLAGS += -frounding-math
+
 t/util/test_helper: t/util/test_helper.o $(OBJ)
-	$(CC) $(CFLAGS) $^ $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 check: t/api_regression t/hull_regression t/util/test_helper
-	./t/api_regression
-	./t/hull_regression
+	valgrind --leak-check=full --error-exitcode=1 ./t/api_regression
+	valgrind --leak-check=full --error-exitcode=1 ./t/hull_regression
 	prove -v t/
 
 t/api_regression: t/api_regression.o $(OBJ)
-	$(CC) $(CFLAGS) $^ $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 t/hull_regression: t/hull_regression.o src/incremental_hull.o src/dynamic_hull.o
-	$(CC) $(CFLAGS) $^ $(LDLIBS) -o $@
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 images: t/util/test_helper
 	mkdir -p images
@@ -48,12 +51,12 @@ images: t/util/test_helper
 	(echo "EULER LINK 0 1"; echo "EULER LINK 1 2"; echo "EULER LINK 2 3"; echo "EULER LINK 3 4"; echo "EULER LINK 4 5"; echo "EULER LINK 5 6"; echo "EULER GRAPH") | ./t/util/test_helper | dot -Tpng -o images/euler_tour.png
 
 clean:
-	$(RM) src/*.o t/*.o t/util/*.o t/api_regression t/hull_regression t/util/test_helper test_out.txt
+	$(RM) src/*.o t/*.o t/util/*.o t/api_regression t/hull_regression t/util/test_helper
 
 indent:
-	find src t -name '*.[h,c]' -print0 | xargs -0 clang-format -i
+	find src t -name '*.[hc]' -print0 | xargs -0 clang-format -i
 
 scan:
-	scan-build --status-bugs $(MAKE) clean all
+	scan-build --status-bugs $(MAKE) -B all
 
 .PHONY: all check images clean indent scan

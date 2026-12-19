@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,31 +29,35 @@ static void ps_print_cb(ps_node *node, void *arg)
     printf("%.2f|%.2f\n", node->x, node->y);
 }
 
-itree_node it_nodes_buf[10000];
+#define NODE_POOL_CAP 10000
+#define ALLOC_NODE(buf, idx)                                                                                                       \
+    ((idx) < NODE_POOL_CAP ? &(buf)[(idx)++] : (fprintf(stderr, "node pool exhausted: %s\n", #buf), exit(1), &(buf)[0]))
+
+itree_node it_nodes_buf[NODE_POOL_CAP];
 int it_nodes_idx = 0;
-os_node os_nodes_buf[10000];
+os_node os_nodes_buf[NODE_POOL_CAP];
 int os_nodes_idx = 0;
-sum_node sum_nodes_buf[10000];
+sum_node sum_nodes_buf[NODE_POOL_CAP];
 int sum_nodes_idx = 0;
-min_node min_nodes_buf[10000];
+min_node min_nodes_buf[NODE_POOL_CAP];
 int min_nodes_idx = 0;
-ps_node ps_nodes_buf[10000];
+ps_node ps_nodes_buf[NODE_POOL_CAP];
 int ps_nodes_idx = 0;
-sub_node sub_nodes_buf[10000];
+sub_node sub_nodes_buf[NODE_POOL_CAP];
 int sub_nodes_idx = 0;
-hash_tree_node ht_nodes_buf[10000];
+hash_tree_node ht_nodes_buf[NODE_POOL_CAP];
 int ht_nodes_idx = 0;
-lcp_node lcp_nodes_buf[10000];
+lcp_node lcp_nodes_buf[NODE_POOL_CAP];
 int lcp_nodes_idx = 0;
-rope_node rope_nodes_buf[10000];
+rope_node rope_nodes_buf[NODE_POOL_CAP];
 int rope_nodes_idx = 0;
-inc_hull_node inc_nodes_buf[10000];
+inc_hull_node inc_nodes_buf[NODE_POOL_CAP];
 int inc_nodes_idx = 0;
-dyn_hull_node dyn_nodes_buf[10000];
+dyn_hull_node dyn_nodes_buf[NODE_POOL_CAP];
 int dyn_nodes_idx = 0;
-ett_node ett_nodes_buf[10000];
+ett_node ett_nodes_buf[NODE_POOL_CAP];
 int ett_nodes_idx = 0;
-edge_map_node edge_map_buf[10000];
+edge_map_node edge_map_buf[NODE_POOL_CAP];
 int edge_map_idx = 0;
 
 int main(void)
@@ -81,14 +86,15 @@ int main(void)
     rope_init(&tropt);
     static ett_node *ett_nodes[1000];
     for (int i = 0; i < 1000; i++)
-        ett_nodes[i] = &ett_nodes_buf[ett_nodes_idx++];
+        ett_nodes[i] = ALLOC_NODE(ett_nodes_buf, ett_nodes_idx);
     euler_tour_init(&ett, 1000, ett_nodes);
     inc_hull_init(&iht);
     dyn_hull_init(&dht);
 
-    char buf[4096];
+    char *buf = NULL;
+    size_t buf_size = 0;
 
-    while (fgets(buf, sizeof(buf), stdin)) {
+    while (getline(&buf, &buf_size, stdin) >= 0) {
         /* Strip trailing newline/carriage returns */
         buf[strcspn(buf, "\r\n")] = '\0';
         if (strlen(buf) == 0)
@@ -98,7 +104,7 @@ int main(void)
         if (strncmp(buf, "ITREE ADD ", 10) == 0) {
             size_t id, low, high;
             if (sscanf(buf + 10, "%zu|%zu|%zu", &id, &low, &high) == 3) {
-                interval_tree_add(&it, &it_nodes_buf[it_nodes_idx++], low, high, id);
+                interval_tree_add(&it, ALLOC_NODE(it_nodes_buf, it_nodes_idx), low, high, id);
             }
         } else if (strncmp(buf, "ITREE REMOVE ", 13) == 0) {
             size_t low, high, id;
@@ -117,7 +123,7 @@ int main(void)
         else if (strncmp(buf, "OSTREE ADD ", 11) == 0) {
             int key;
             if (sscanf(buf + 11, "%d", &key) == 1) {
-                os_tree_add(&ost, &os_nodes_buf[os_nodes_idx++], key);
+                os_tree_add(&ost, ALLOC_NODE(os_nodes_buf, os_nodes_idx), key);
             }
         } else if (strncmp(buf, "OSTREE REMOVE ", 14) == 0) {
             int key;
@@ -151,7 +157,7 @@ int main(void)
             int key;
             double val;
             if (sscanf(buf + 12, "%d|%lf", &key, &val) == 2) {
-                sum_tree_add(&st, &sum_nodes_buf[sum_nodes_idx++], key, val);
+                sum_tree_add(&st, ALLOC_NODE(sum_nodes_buf, sum_nodes_idx), key, val);
             }
         } else if (strncmp(buf, "SUMTREE REMOVE ", 15) == 0) {
             int key;
@@ -176,7 +182,7 @@ int main(void)
             int key;
             double val;
             if (sscanf(buf + 12, "%d|%lf", &key, &val) == 2) {
-                min_tree_add(&mt, &min_nodes_buf[min_nodes_idx++], key, val);
+                min_tree_add(&mt, ALLOC_NODE(min_nodes_buf, min_nodes_idx), key, val);
             }
         } else if (strncmp(buf, "MINTREE REMOVE ", 15) == 0) {
             int key;
@@ -193,7 +199,7 @@ int main(void)
             int low, high;
             if (sscanf(buf + 14, "%d|%d", &low, &high) == 2) {
                 double res = min_tree_query(&mt, low, high);
-                if (res == (1.0 / 0.0)) {
+                if (isinf(res) && res > 0) {
                     printf("INFINITY\n");
                 } else {
                     printf("%.2f\n", res);
@@ -205,7 +211,7 @@ int main(void)
         else if (strncmp(buf, "PSTREE ADD ", 11) == 0) {
             double x, y;
             if (sscanf(buf + 11, "%lf|%lf", &x, &y) == 2) {
-                ps_tree_add(&pst, &ps_nodes_buf[ps_nodes_idx++], x, y);
+                ps_tree_add(&pst, ALLOC_NODE(ps_nodes_buf, ps_nodes_idx), x, y);
             }
         } else if (strncmp(buf, "PSTREE REMOVE ", 14) == 0) {
             double x, y;
@@ -224,7 +230,7 @@ int main(void)
             int key;
             double val;
             if (sscanf(buf + 11, "%d|%lf", &key, &val) == 2) {
-                sub_tree_add(&subt, &sub_nodes_buf[sub_nodes_idx++], key, val);
+                sub_tree_add(&subt, ALLOC_NODE(sub_nodes_buf, sub_nodes_idx), key, val);
             }
         } else if (strncmp(buf, "MAXSUB REMOVE ", 14) == 0) {
             int key;
@@ -249,7 +255,7 @@ int main(void)
             size_t key;
             char val;
             if (sscanf(buf + 13, "%zu|%c", &key, &val) == 2) {
-                hash_tree_insert(&ht, &ht_nodes_buf[ht_nodes_idx++], key, val);
+                hash_tree_insert(&ht, ALLOC_NODE(ht_nodes_buf, ht_nodes_idx), key, val);
             }
         } else if (strncmp(buf, "HASHTREE REMOVE ", 16) == 0) {
             size_t key;
@@ -262,7 +268,16 @@ int main(void)
 
         /* 8. LCP Commands */
         else if (strncmp(buf, "LCP ADD ", 8) == 0) {
-            lcp_tree_add(&lcpt, &lcp_nodes_buf[lcp_nodes_idx++], strdup(buf + 8));
+            lcp_node *node = ALLOC_NODE(lcp_nodes_buf, lcp_nodes_idx);
+            char *key = strdup(buf + 8);
+            if (!key) {
+                perror("strdup");
+                return 1;
+            }
+            if (lcp_tree_add(&lcpt, node, key) != 0) {
+                free(key);
+                lcp_nodes_idx--;
+            }
         } else if (strncmp(buf, "LCP REMOVE ", 11) == 0) {
             lcp_tree_remove(&lcpt, buf + 11);
         } else if (strcmp(buf, "LCP QUERY") == 0) {
@@ -274,7 +289,7 @@ int main(void)
             size_t idx;
             char val;
             if (sscanf(buf + 9, "%zu|%c", &idx, &val) == 2) {
-                rope_insert(&tropt, &rope_nodes_buf[rope_nodes_idx++], idx, val);
+                rope_insert(&tropt, ALLOC_NODE(rope_nodes_buf, rope_nodes_idx), idx, val);
             }
         } else if (strncmp(buf, "ROPE REMOVE ", 12) == 0) {
             size_t idx;
@@ -297,11 +312,11 @@ int main(void)
         else if (strncmp(buf, "EULER LINK ", 11) == 0) {
             int u, v;
             if (sscanf(buf + 11, "%d %d", &u, &v) == 2) {
-                int i1 = ett_nodes_idx++;
-                int i2 = ett_nodes_idx++;
-                int j1 = edge_map_idx++;
-                int j2 = edge_map_idx++;
-                euler_tour_link(&ett, u, v, &ett_nodes_buf[i1], &ett_nodes_buf[i2], &edge_map_buf[j1], &edge_map_buf[j2]);
+                ett_node *uv = ALLOC_NODE(ett_nodes_buf, ett_nodes_idx);
+                ett_node *vu = ALLOC_NODE(ett_nodes_buf, ett_nodes_idx);
+                edge_map_node *uv_map = ALLOC_NODE(edge_map_buf, edge_map_idx);
+                edge_map_node *vu_map = ALLOC_NODE(edge_map_buf, edge_map_idx);
+                euler_tour_link(&ett, u, v, uv, vu, uv_map, vu_map);
             }
         } else if (strncmp(buf, "EULER CUT ", 10) == 0) {
             int u, v;
@@ -319,7 +334,7 @@ int main(void)
         else if (strncmp(buf, "INCHULL ADD ", 12) == 0) {
             double x, y;
             if (sscanf(buf + 12, "%lf %lf", &x, &y) == 2) {
-                inc_hull_insert(&iht, &inc_nodes_buf[inc_nodes_idx++], x, y);
+                inc_hull_insert(&iht, ALLOC_NODE(inc_nodes_buf, inc_nodes_idx), x, y);
             }
         } else if (strcmp(buf, "INCHULL QUERY") == 0) {
             inc_hull_node *curr;
@@ -333,7 +348,7 @@ int main(void)
         else if (strncmp(buf, "DYNHULL ADD ", 12) == 0) {
             double x, y;
             if (sscanf(buf + 12, "%lf %lf", &x, &y) == 2) {
-                dyn_hull_insert(&dht, &dyn_nodes_buf[dyn_nodes_idx++], x, y);
+                dyn_hull_insert(&dht, ALLOC_NODE(dyn_nodes_buf, dyn_nodes_idx), x, y);
             }
         } else if (strncmp(buf, "DYNHULL REMOVE ", 15) == 0) {
             double x, y;
@@ -373,6 +388,7 @@ int main(void)
         }
     }
 
+    free(buf);
     interval_tree_destroy(&it);
     sub_tree_destroy(&subt);
     os_tree_destroy(&ost);

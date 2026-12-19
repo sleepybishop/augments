@@ -2,27 +2,11 @@
 use strict;
 use warnings;
 use Test::More tests => 9;
-use IPC::Open2;
-
-my $cmd = "valgrind --leak-check=full --error-exitcode=1 ./t/util/test_helper";
+use lib 't/util';
+use TestHelper qw(run_commands);
 
 sub run_queries {
-    my (@queries) = @_;
-    my ($chld_out, $chld_in);
-    my $pid = open2($chld_out, $chld_in, $cmd);
-    
-    for my $q (@queries) {
-        print $chld_in "$q\n";
-    }
-    close($chld_in);
-    
-    my @results;
-    while(<$chld_out>) {
-        chomp;
-        push @results, $_;
-    }
-    waitpid($pid, 0);
-    return \@results;
+    return run_commands(join("\n", @_) . "\n");
 }
 
 my $res = run_queries(
