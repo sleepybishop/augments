@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdio.h>
 #include "tree.h"
+#include "sum_accumulator.h"
 
 /*
  * Range Sum tree implementation.
@@ -14,12 +15,13 @@
 typedef struct sum_node {
     int key;
     double val;
-    double sum;
+    double sum; /* double projection of the subtree total; may be infinite */
     RB_ENTRY(sum_node) link;
+    sum_accumulator sum_wide;
 } sum_node;
 
 typedef struct {
-    RB_HEAD(_SUM_TREE, sum_node) rbt;
+    RB_HEAD(sum_tree_rb, sum_node) rbt;
 } sum_tree;
 
 void sum_tree_init(sum_tree *tree);

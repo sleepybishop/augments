@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdio.h>
 #include "tree.h"
+#include "sum_accumulator.h"
 
 /*
  * Max Subarray Sum tree implementation.
@@ -16,6 +17,11 @@
  * Enables O(log n) queries for the maximum subarray sum in any range [low_key, high_key].
  */
 
+/* extended metrics are populated only when a double subtotal overflows */
+typedef struct sub_wide_metrics {
+    sum_accumulator sum, max_prefix, max_suffix, max_sub;
+} sub_wide_metrics;
+
 typedef struct sub_node {
     int key;
     double val;
@@ -24,10 +30,12 @@ typedef struct sub_node {
     double max_suffix;
     double max_sub;
     RB_ENTRY(sub_node) link;
+    sub_wide_metrics wide;
+    int metrics_extended;
 } sub_node;
 
 typedef struct {
-    RB_HEAD(_SUB_TREE, sub_node) rbt;
+    RB_HEAD(sub_tree_rb, sub_node) rbt;
 } sub_tree;
 
 void sub_tree_init(sub_tree *tree);
