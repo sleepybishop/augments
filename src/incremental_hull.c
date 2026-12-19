@@ -25,29 +25,28 @@ void inc_hull_init(inc_hull_tree *tree)
         RB_INIT(&tree->rbt);
 }
 
-/* returns 1 if a->b->c is a left turn or collinear within relative tolerance */
+/* permanent removal requires a true left turn or exact collinearity */
 static int ccw_ge_zero(inc_hull_node *a, inc_hull_node *b, inc_hull_node *c)
 {
-    return hull_orientation(a->x, a->y, b->x, b->y, c->x, c->y) >= 0;
+    return hull_orientation_strict(a->x, a->y, b->x, b->y, c->x, c->y) >= 0;
 }
 
-void inc_hull_insert(inc_hull_tree *tree, inc_hull_node *p, double x, double y)
+int inc_hull_insert(inc_hull_tree *tree, inc_hull_node *p, double x, double y)
 {
     if (!tree || !p || !isfinite(x) || !isfinite(y))
-        return;
+        return -1;
+
+    inc_hull_node search = {.x = x, .y = y};
+    inc_hull_node *conflict = inc_hull_rb_RB_FIND(&tree->rbt, &search);
+    if (conflict) {
+        if (y <= conflict->y)
+            return 1;
+        inc_hull_rb_RB_REMOVE(&tree->rbt, conflict);
+    }
 
     p->x = x;
     p->y = y;
-
-    inc_hull_node *conflict = inc_hull_rb_RB_INSERT(&tree->rbt, p);
-    if (conflict) {
-        if (p->y > conflict->y) {
-            inc_hull_rb_RB_REMOVE(&tree->rbt, conflict);
-            inc_hull_rb_RB_INSERT(&tree->rbt, p);
-        } else {
-            return;
-        }
-    }
+    inc_hull_rb_RB_INSERT(&tree->rbt, p);
 
     inc_hull_node *L = RB_PREV(inc_hull_rb, &tree->rbt, p);
     inc_hull_node *R = RB_NEXT(inc_hull_rb, &tree->rbt, p);
@@ -55,7 +54,7 @@ void inc_hull_insert(inc_hull_tree *tree, inc_hull_node *p, double x, double y)
     /* if p is on or below the segment L->R, remove p */
     if (L && R && ccw_ge_zero(L, p, R)) {
         inc_hull_rb_RB_REMOVE(&tree->rbt, p);
-        return;
+        return 1;
     }
 
     /* eliminate obsolete left neighbors */
@@ -77,6 +76,7 @@ void inc_hull_insert(inc_hull_tree *tree, inc_hull_node *p, double x, double y)
             break;
         }
     }
+    return 0;
 }
 
 void inc_hull_destroy(inc_hull_tree *tree)
